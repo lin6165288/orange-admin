@@ -3472,6 +3472,18 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
     rows = [row for row in rows if not row.get("is_returned")]
     total_weight = sum((max(Decimal("0"), Decimal(str(row.get("weight_kg") or 0))) for row in rows), Decimal("0"))
     groups = shipping_fee_breakdown(rows)
+    # 備註標記統計與本頁統整表共用同一批訂單，不另查資料庫。
+    groups_by_name = {g["name"]: g for g in groups}
+    for g in groups:
+        g["delayed_count"] = 0
+        g["notified_count"] = 0
+    for row in rows:
+        if row.get("order_status") == "取消":
+            continue
+        g = groups_by_name.get(row["customer_name"])
+        if g is not None:
+            g["delayed_count"] += int(bool(row.get("delayed")))
+            g["notified_count"] += int(bool(row.get("notified")))
     total_fee = sum((g["total_fee"] for g in groups), Decimal("0"))
     return {
         "mode": mode,

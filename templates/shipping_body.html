@@ -75,6 +75,7 @@
             <th>選取</th>
             <th>客戶</th>
             <th>未運回件數 / 實重</th>
+            <th>備註標記</th>
             <th>合計國際運費</th>
           </tr>
         </thead>
@@ -84,6 +85,11 @@
             <td><input type="checkbox" name="selected_customers" value="{{ group.name }}" aria-label="勾選客戶 {{ group.name }}" onchange="shipSyncCustomerSelectAll()"></td>
             <td class="ship-customer">{{ group.name }}</td>
             <td>{{ group.count }} 件 / {{ '%.2f'|format(group.weight) }} kg</td>
+            <td>
+              {% if group.delayed_count %}<span class="ship-tag delay" title="本頁 {{ group.delayed_count }} / {{ group.count }} 件包裹已標記延後">延後{% if group.count > 1 %} {{ group.delayed_count }}/{{ group.count }}{% endif %}</span>{% endif %}
+              {% if group.notified_count %}<span class="ship-tag notified" title="本頁 {{ group.notified_count }} / {{ group.count }} 件包裹已標記通知">已通知{% if group.count > 1 %} {{ group.notified_count }}/{{ group.count }}{% endif %}</span>{% endif %}
+              {% if not group.delayed_count and not group.notified_count %}—{% endif %}
+            </td>
             <td class="ship-fee-total">NT$ {{ '%.0f'|format(group.total_fee) }}</td>
           </tr>
         {% endfor %}
