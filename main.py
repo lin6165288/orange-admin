@@ -8047,6 +8047,8 @@ def forwarding_register_rows(status="pending", keyword=""):
     conn = get_db()
     try:
         with conn.cursor() as cursor:
+            # TIMESTAMP is returned in the session time zone; read UTC explicitly.
+            cursor.execute("SET SESSION time_zone = '+00:00'")
             cursor.execute(
                 f"""
                 SELECT register_id, customer_name, tracking_number, item_name,
@@ -8074,6 +8076,8 @@ def forwarding_register_rows(status="pending", keyword=""):
         row["status_label"] = FORWARDING_STATUS_LABELS.get(row.get("status"), row.get("status") or "—")
         row["quantity_num"] = int(row.get("quantity") or 0)
         row["unit_price_num"] = float(row.get("unit_price_rmb") or 0)
+        row["created_at_tw"] = return_request_time_taipei(row.get("created_at"))
+        row["updated_at_tw"] = return_request_time_taipei(row.get("updated_at"))
     return rows, counts, status, keyword
 
 
