@@ -3347,6 +3347,7 @@ def inbound_delete_failed(request: Request, queue_id: int,
 
 SHIPPING_DELAY_TAG = "[延後]"
 SHIPPING_NOTIFY_TAG = "[已通知]"
+SHIPPING_HOME_TAG = "[宅配]"
 SHIPPING_ACTIONS = {
     "returned": "標記已運回",
     "early": "標記提前運回",
@@ -3354,6 +3355,8 @@ SHIPPING_ACTIONS = {
     "undelay": "取消延後",
     "notify": "標記已通知",
     "unnotify": "取消已通知",
+    "home_delivery": "標記宅配",
+    "unhome_delivery": "取消宅配標記",
 }
 
 
@@ -3418,6 +3421,7 @@ def shipping_rows(mode="ready", customer="", hide_delayed=False, hide_notified=F
         note = str(row.get("remarks") or "")
         row["delayed"] = SHIPPING_DELAY_TAG in note
         row["notified"] = SHIPPING_NOTIFY_TAG in note
+        row["home_delivery"] = SHIPPING_HOME_TAG in note
         row["weight_num"] = float(row.get("weight_kg") or 0)
     return rows, int(has_more)
 
@@ -3477,6 +3481,7 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
     for g in groups:
         g["delayed_count"] = 0
         g["notified_count"] = 0
+        g["home_delivery_count"] = 0
     for row in rows:
         if row.get("order_status") == "取消":
             continue
@@ -3484,6 +3489,7 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
         if g is not None:
             g["delayed_count"] += int(bool(row.get("delayed")))
             g["notified_count"] += int(bool(row.get("notified")))
+            g["home_delivery_count"] += int(bool(row.get("home_delivery")))
     total_fee = sum((g["total_fee"] for g in groups), Decimal("0"))
     return {
         "mode": mode,
@@ -3504,17 +3510,40 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
 
 def _shipping_update_text(remarks, action):
     before = str(remarks or "")
-    if action == "delay" or action == "notify":
-        tag = SHIPPING_DELAY_TAG if action == "delay" else SHIPPING_NOTIFY_TAG
+    add_tags = {
+        "delay": SHIPPING_DELAY_TAG,
+        "notify": SHIPPING_NOTIFY_TAG,
+        "home_delivery": SHIPPING_HOME_TAG,
+    }
+    remove_tags = {
+        "undelay": SHIPPING_DELAY_TAG,
+        "unnotify": SHIPPING_NOTIFY_TAG,
+        "unhome_delivery": SHIPPING_HOME_TAG,
+    }
+    if action in add_tags:
+        tag = add_tags[action]
         return before if tag in before else (before + " " + tag).strip()
-    if action == "undelay" or action == "unnotify":
-        tag = SHIPPING_DELAY_TAG if action == "undelay" else SHIPPING_NOTIFY_TAG
+    if action in remove_tags:
+        tag = remove_tags[action]
         return before.replace(tag, "").strip()
     return before
 
 
+class ShippingDelayConfirmation(Exception):
+    """延後訂單需由管理員再次確認，尚未修改任何訂單。"""
+    def __init__(self, order_ids, delayed_rows):
+        self.order_ids = list(order_ids)
+        self.delayed_rows = [
+            {"order_id": row["order_id"],
+             "customer_name": str(row.get("customer_name") or ""),
+             "tracking_number": str(row.get("tracking_number") or "")}
+            for row in delayed_rows
+        ]
+
+
 def apply_shipping_action(order_ids, action, admin, mode="ready", customer="",
-                          hide_delayed=False, hide_notified=False, max_orders=100):
+                          hide_delayed=False, hide_notified=False, max_orders=100,
+                          confirmed_delayed_ids=()):
     """一批訂單同 transaction；無變更不寫 log。出錯時整批回滾。"""
     if action not in SHIPPING_ACTIONS:
         raise HTTPException(status_code=422, detail="無效的出貨操作")
@@ -3544,17 +3573,22 @@ def apply_shipping_action(order_ids, action, admin, mode="ready", customer="",
             before_rows = cursor.fetchall()
             if len(before_rows) != len(keys):
                 raise HTTPException(status_code=409, detail="部分訂單已不存在，請重新查詢")
+            # 先檢查整批，再寫入；即使延後訂單在最後一筆，也不會先更新其他訂單。
             for old in before_rows:
                 oid = old["order_id"]
                 if old.get("order_status") == "取消" or old.get("is_returned"):
                     raise HTTPException(status_code=409, detail=f"#{oid} 已取消或已運回，整批未更動")
+                if action == "returned" and not old.get("is_arrived"):
+                    raise HTTPException(status_code=409, detail=f"#{oid} 尚未到倉，整批未更動")
+            if action == "returned":
+                delayed_rows = [row for row in before_rows
+                                if SHIPPING_DELAY_TAG in str(row.get("remarks") or "")]
+                if not {row["order_id"] for row in delayed_rows}.issubset(set(confirmed_delayed_ids)):
+                    # 鎖定後重新核對，包含送出前後才被標記延後的訂單。
+                    raise ShippingDelayConfirmation(keys, delayed_rows)
+            for old in before_rows:
+                oid = old["order_id"]
                 if action == "returned":
-                    if not old.get("is_arrived"):
-                        raise HTTPException(status_code=409, detail=f"#{oid} 尚未到倉，整批未更動")
-                    if SHIPPING_DELAY_TAG in str(old.get("remarks") or ""):
-                        raise HTTPException(status_code=409, detail=f"#{oid} 標記延後，請先取消延後再出貨")
-                    if old.get("is_returned"):
-                        continue
                     cursor.execute("UPDATE orders SET is_returned = 1 WHERE order_id = %s", (oid,))
                 elif action == "early":
                     if old.get("is_early_returned"):
@@ -3575,6 +3609,20 @@ def apply_shipping_action(order_ids, action, admin, mode="ready", customer="",
         raise
     finally:
         conn.close()
+
+
+def shipping_delay_confirmation_response(request, confirmation, mode, customer,
+                                         hide_delayed, hide_notified):
+    return templates.TemplateResponse(
+        request=request, name="shipping_delay_confirm.html",
+        context={
+            "order_ids": confirmation.order_ids,
+            "delayed_rows": confirmation.delayed_rows,
+            "mode": mode, "customer": customer,
+            "hide_delayed": hide_delayed, "hide_notified": hide_notified,
+        },
+        headers={"HX-Retarget": "#ship-delay-confirm-host", "HX-Reswap": "innerHTML"},
+    )
 
 
 @app.get("/shipping")
@@ -3608,6 +3656,10 @@ def shipping_apply(request: Request, selected_order_ids: list[int] = Form([]),
             hide_delayed == "1", hide_notified == "1",
         )
         message = f"{SHIPPING_ACTIONS[action]}：成功更新 {changed} 筆訂單，並記錄變更。" if changed else "選取的訂單沒有需要更新的欄位。"
+    except ShippingDelayConfirmation as confirmation:
+        return shipping_delay_confirmation_response(
+            request, confirmation, mode, customer, hide_delayed, hide_notified,
+        )
     except HTTPException as exc:
         if exc.status_code not in (409, 422):
             raise
@@ -3669,6 +3721,10 @@ def shipping_apply_customers(
             if changed else
             f"勾選的 {customer_count} 位客戶目前沒有需要更新的欄位。"
         )
+    except ShippingDelayConfirmation as confirmation:
+        return shipping_delay_confirmation_response(
+            request, confirmation, mode, customer, hide_delayed, hide_notified,
+        )
     except HTTPException as exc:
         if exc.status_code not in (409, 422):
             raise
@@ -3681,6 +3737,44 @@ def shipping_apply_customers(
     return templates.TemplateResponse(
         request=request, name="shipping_body.html", context=context
     )
+
+
+@app.post("/shipping/confirm-returned")
+def shipping_confirm_returned(
+    request: Request,
+    selected_order_ids: list[int] = Form([]),
+    confirmed_delayed_ids: list[int] = Form([]),
+    mode: str = Form("ready"),
+    customer: str = Form(""),
+    hide_delayed: str = Form(""),
+    hide_notified: str = Form(""),
+    admin: str = Depends(verify_admin),
+):
+    """僅確認視窗中的原始訂單 ID，不重新展開客戶名單。"""
+    _check_same_origin(request)
+    error = ""
+    message = ""
+    try:
+        if (not confirmed_delayed_ids or
+                not set(confirmed_delayed_ids).issubset(set(selected_order_ids))):
+            raise HTTPException(status_code=422, detail="確認的延後訂單不正確，請重新勾選")
+        changed = apply_shipping_action(
+            selected_order_ids, "returned", admin, mode, customer,
+            hide_delayed == "1", hide_notified == "1", max_orders=500,
+            confirmed_delayed_ids=confirmed_delayed_ids,
+        )
+        message = f"標記已運回：成功更新 {changed} 筆訂單，並記錄變更。"
+    except ShippingDelayConfirmation as confirmation:
+        return shipping_delay_confirmation_response(
+            request, confirmation, mode, customer, hide_delayed, hide_notified,
+        )
+    except HTTPException as exc:
+        if exc.status_code not in (409, 422):
+            raise
+        error = str(exc.detail)
+    context = shipping_context(mode, customer, hide_delayed, hide_notified,
+                               message=message, error=error)
+    return templates.TemplateResponse(request=request, name="shipping_body.html", context=context)
 
 
 # =========================================================

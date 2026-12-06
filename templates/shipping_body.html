@@ -1,3 +1,5 @@
+<div id="ship-delay-confirm-host"></div>
+
 <section class="ship-card">
   <h2>選擇出貨名單</h2>
   <form hx-get="/shipping/list" hx-target="#shipping-body" hx-swap="innerHTML" class="ship-filter">
@@ -88,7 +90,8 @@
             <td>
               {% if group.delayed_count %}<span class="ship-tag delay" title="本頁 {{ group.delayed_count }} / {{ group.count }} 件包裹已標記延後">延後{% if group.count > 1 %} {{ group.delayed_count }}/{{ group.count }}{% endif %}</span>{% endif %}
               {% if group.notified_count %}<span class="ship-tag notified" title="本頁 {{ group.notified_count }} / {{ group.count }} 件包裹已標記通知">已通知{% if group.count > 1 %} {{ group.notified_count }}/{{ group.count }}{% endif %}</span>{% endif %}
-              {% if not group.delayed_count and not group.notified_count %}—{% endif %}
+              {% if group.home_delivery_count %}<span class="ship-tag" title="本頁 {{ group.home_delivery_count }} / {{ group.count }} 件包裹已標記宅配">宅配{% if group.count > 1 %} {{ group.home_delivery_count }}/{{ group.count }}{% endif %}</span>{% endif %}
+              {% if not group.delayed_count and not group.notified_count and not group.home_delivery_count %}—{% endif %}
             </td>
             <td class="ship-fee-total">NT$ {{ '%.0f'|format(group.total_fee) }}</td>
           </tr>
@@ -145,7 +148,8 @@
           {% if order.is_early_returned %}<span class="ship-tag early">提前運回</span>{% endif %}</td>
       <td>{% if order.delayed %}<span class="ship-tag delay">延後</span>{% endif %}
           {% if order.notified %}<span class="ship-tag notified">已通知</span>{% endif %}
-          {% if not order.delayed and not order.notified %}—{% endif %}</td>
+          {% if order.home_delivery %}<span class="ship-tag">宅配</span>{% endif %}
+          {% if not order.delayed and not order.notified and not order.home_delivery %}—{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody></table></div>

@@ -1,0 +1,46 @@
+<style>
+#ship-delay-confirm {width:min(540px, calc(100% - 32px));max-height:85vh;box-sizing:border-box;border:1px solid #edc58e;border-radius:18px;padding:24px;margin:auto;background:#fff;color:#262626;box-shadow:0 18px 70px #0003;position:fixed;inset:0;z-index:10000;overflow:auto;font-family:inherit;}
+#ship-delay-confirm::backdrop{background:rgba(36,30,24,.42)}
+#ship-delay-confirm h2{margin:0 0 12px;font-size:20px;font-weight:700;color:#282828}
+#ship-delay-confirm p{margin:8px 0;line-height:1.65;font-size:14px}
+#ship-delay-confirm .delay-confirm-warning{background:#fff6ed;border:1px solid #f1ddc4;padding:12px 14px;border-radius:10px;margin:12px 0;color:#a95620}
+#ship-delay-confirm .delay-confirm-list{max-height:220px;overflow:auto;border:1px solid #eee;border-radius:10px;margin:12px 0}
+#ship-delay-confirm .delay-confirm-row{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #eee;font-size:13px;overflow-wrap:anywhere}
+#ship-delay-confirm .delay-confirm-row:last-child{border-bottom:0}
+#ship-delay-confirm .delay-confirm-name{flex:1;min-width:0}
+#ship-delay-confirm .delay-confirm-tracking{color:#777;font-size:12px}
+#ship-delay-confirm .delay-confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:18px}
+#ship-delay-confirm .delay-confirm-cancel{background:#fff;border:1px solid #ddd;color:#555;border-radius:9px;padding:11px 18px;cursor:pointer;font:inherit;font-size:14px}
+</style>
+<dialog id="ship-delay-confirm" aria-labelledby="ship-delay-confirm-title" aria-describedby="ship-delay-confirm-desc" oncancel="this.closest('#ship-delay-confirm-host').replaceChildren()">
+  <h2 id="ship-delay-confirm-title"><i class="bi bi-exclamation-triangle" style="color:#c57b27"></i> 有訂單已標記延後</h2>
+  <p id="ship-delay-confirm-desc">本次共選取 <strong>{{ order_ids|length }}</strong> 筆訂單，其中 <strong>{{ delayed_rows|length }}</strong> 筆已標記延後運回。</p>
+  <div class="delay-confirm-list" aria-label="已標記延後的訂單">
+    {% for row in delayed_rows %}
+    <div class="delay-confirm-row">
+      <span class="ship-tag delay">延後</span>
+      <div class="delay-confirm-name"><strong>{{ row.customer_name or '—' }}</strong> · #{{ row.order_id }}{% if row.tracking_number %}<div class="delay-confirm-tracking">{{ row.tracking_number }}</div>{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="delay-confirm-warning">確定仍要將這批訂單全部標記為已運回嗎？確認後包含上述延後訂單在內的全部勾選訂單都會更新。</p>
+  <form hx-post="/shipping/confirm-returned" hx-target="#shipping-body" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit'], find button[type='button']">
+    <input type="hidden" name="mode" value="{{ mode }}">
+    <input type="hidden" name="customer" value="{{ customer }}">
+    <input type="hidden" name="hide_delayed" value="{{ hide_delayed }}">
+    <input type="hidden" name="hide_notified" value="{{ hide_notified }}">
+    {% for oid in order_ids %}<input type="hidden" name="selected_order_ids" value="{{ oid }}">{% endfor %}
+    {% for row in delayed_rows %}<input type="hidden" name="confirmed_delayed_ids" value="{{ row.order_id }}">{% endfor %}
+    <div class="delay-confirm-actions">
+      <button type="button" class="delay-confirm-cancel" onclick="this.closest('#ship-delay-confirm-host').replaceChildren()">取消，暫不運回</button>
+      <button type="submit" class="ship-primary">確認，仍要運回</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const dialog = document.getElementById('ship-delay-confirm');
+  if (!dialog || dialog.open) return;
+  try { dialog.showModal(); } catch (_) { dialog.setAttribute('open', ''); }
+})();
+</script>
