@@ -115,7 +115,18 @@
 
 {% if rows %}
 <section class="ship-card">
-  <div class="ship-header"><h2>訂單清單</h2><span class="ship-muted">每批最多選 100 筆</span></div>
+  <div class="ship-header">
+    <h2>訂單清單</h2>
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+      {% if mode == 'customer' %}
+      <label class="ship-select-all">
+        <input id="ship-select-arrived-orders" type="checkbox" onchange="shipToggleArrivedOrders(this)" {% if not (rows|selectattr('is_arrived')|list) %}disabled{% endif %}>
+        全選已到倉（{{ rows|selectattr('is_arrived')|list|length }} 筆）
+      </label>
+      {% endif %}
+      <span id="ship-order-selection-count" class="ship-muted" aria-live="polite">已勾選 0 筆・每批最多選 100 筆</span>
+    </div>
+  </div>
 
   <form id="ship-order-export" action="/shipping/export" method="post" target="_blank">
     <input type="hidden" name="mode" value="{{ mode }}">
@@ -138,7 +149,7 @@
     </tr></thead><tbody>
     {% for order in rows %}
     <tr>
-      <td><input type="checkbox" name="selected_order_ids" value="{{ order.order_id }}" aria-label="勾選訂單 {{ order.order_id }}"></td>
+      <td><input type="checkbox" name="selected_order_ids" value="{{ order.order_id }}" data-arrived="{{ 1 if order.is_arrived else 0 }}" aria-label="勾選訂單 {{ order.order_id }}" onchange="shipSyncOrderSelection()"></td>
       <td>#{{ order.order_id }}</td>
       <td class="ship-customer">{{ order.customer_name }}</td>
       <td>{{ order.platform or '—' }}</td>
@@ -156,7 +167,7 @@
 
 
     <div class="ship-footer">
-      <label class="ship-select-all"><input type="checkbox" onchange="this.closest('form').querySelectorAll('input[name=selected_order_ids]').forEach(x => x.checked = this.checked)"> 全選本頁（最多 100 筆可送出）</label>
+      <label class="ship-select-all"><input id="ship-select-all-orders" type="checkbox" onchange="shipToggleAllOrders(this)"> 全選本頁（最多 100 筆可送出）</label>
       <div class="ship-actions">
         <button type="button" class="ship-export-btn" onclick="shipExportOrders()"><i class="bi bi-download"></i><span>匯出勾選訂單明細表</span></button>
         <select name="action" required aria-label="批次操作">
@@ -240,6 +251,50 @@ function shipApplyCustomers() {
     holder.appendChild(hidden);
   }
   htmx.trigger(form, 'submit');
+}
+
+function shipOrderCheckboxes() {
+  return [...document.querySelectorAll('#ship-action-form input[type="checkbox"][name="selected_order_ids"]')];
+}
+
+function shipSyncOrderSelection() {
+  const all = shipOrderCheckboxes();
+  const arrived = all.filter(x => x.dataset.arrived === '1');
+  const allMaster = document.getElementById('ship-select-all-orders');
+  const arrivedMaster = document.getElementById('ship-select-arrived-orders');
+  for (const [master, items] of [[allMaster, all], [arrivedMaster, arrived]]) {
+    if (!master) continue;
+    master.checked = items.length > 0 && items.every(x => x.checked);
+    master.indeterminate = !master.checked && items.some(x => x.checked);
+    master.disabled = items.length === 0;
+  }
+  const count = all.filter(x => x.checked).length;
+  const counter = document.getElementById('ship-order-selection-count');
+  if (counter) {
+    counter.textContent = count > 100
+      ? `已勾選 ${count} 筆・超過每批 100 筆，請分批更新`
+      : `已勾選 ${count} 筆・每批最多選 100 筆`;
+    counter.style.color = count > 100 ? '#b94a48' : '';
+  }
+}
+
+function shipToggleArrivedOrders(master) {
+  const checked = master.checked;
+  for (const item of shipOrderCheckboxes()) {
+    if (checked) {
+      // 只選已到倉，清除先前可能誤勾的未到倉訂單。
+      item.checked = item.dataset.arrived === '1';
+    } else if (item.dataset.arrived === '1') {
+      item.checked = false;
+    }
+  }
+  shipSyncOrderSelection();
+}
+
+function shipToggleAllOrders(master) {
+  const checked = master.checked;
+  shipOrderCheckboxes().forEach(item => { item.checked = checked; });
+  shipSyncOrderSelection();
 }
 
 function shipExportOrders() {
