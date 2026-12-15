@@ -3479,6 +3479,9 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
     # 備註標記統計與本頁統整表共用同一批訂單，不另查資料庫。
     groups_by_name = {g["name"]: g for g in groups}
     for g in groups:
+        # 統整表的未運回件數只計入已記錄正重量的訂單。
+        # 原 count 仍保留全部訂單，供備註標記及原有流程使用。
+        g["weighted_package_count"] = 0
         g["delayed_count"] = 0
         g["notified_count"] = 0
         g["home_delivery_count"] = 0
@@ -3487,6 +3490,8 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
             continue
         g = groups_by_name.get(row["customer_name"])
         if g is not None:
+            if Decimal(str(row.get("weight_kg") or 0)) > 0:
+                g["weighted_package_count"] += 1
             g["delayed_count"] += int(bool(row.get("delayed")))
             g["notified_count"] += int(bool(row.get("notified")))
             g["home_delivery_count"] += int(bool(row.get("home_delivery")))
