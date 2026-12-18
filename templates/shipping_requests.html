@@ -77,10 +77,10 @@
         <i class="bi bi-file-earmark-excel" style="color:#b6751b;margin-right:6px;"></i>賣貨便訂單匯出
       </div>
       <p style="margin:7px 0 0;color:#666;font-size:14px;">
-        本頁可選 {{ shop_export_count|default(0) }} 筆；僅限已有收件資料且未取消的賣貨便申請。
+        本頁可選 {{ shop_export_count|default(0) }} 筆
       </p>
       {% if not shop_export_count %}
-        <p style="margin:5px 0 0;color:#9a631b;font-size:13px;">目前沒有可匯出申請。舊版申請未收集收件資料，請先確認新版前台送出的申請。</p>
+        <p style="margin:5px 0 0;color:#9a631b;font-size:13px;">目前沒有可匯出申請。</p>
       {% endif %}
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
