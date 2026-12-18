@@ -25,10 +25,11 @@
             </div>
             <div class="edit-field create-field">
                 <label for="new-platform">下單平台</label>
-                <select id="new-platform" name="platform"
+                <select id="new-platform" name="platform" onchange="togglePaymentOnlyHint()"
                         hx-get="/orders/new/fee" hx-trigger="change" hx-include="#create-order-form" hx-target="#fee-preview" hx-swap="innerHTML">
                     {% for item in platforms %}<option value="{{ item }}" {% if item == platform %}selected{% endif %}>{{ item }}</option>{% endfor %}
                 </select>
+                <div id="payment-only-hint" class="fee-rule-note {% if platform != '代付' %}is-hidden{% endif %}">純代付不需要物流；若無單號且重量為 0，系統不會列入待運回包裹。</div>
             </div>
             <div class="edit-field create-field">
                 <label for="new-tracking">包裹單號</label>
@@ -88,21 +89,37 @@
                 <label class="payment-method-option">
                     <input type="radio" name="customer_payment_method" value="bank_transfer"
                            {% if customer_payment_method == 'bank_transfer' %}checked{% endif %}
+                           onchange="toggleBalanceDeductionField()"
                            hx-get="/orders/new/fee" hx-trigger="change" hx-include="#create-order-form" hx-target="#fee-preview" hx-swap="innerHTML">
                     <span><i class="bi bi-bank"></i> 銀行轉帳</span>
                 </label>
                 <label class="payment-method-option">
                     <input type="radio" name="customer_payment_method" value="balance"
                            {% if customer_payment_method == 'balance' %}checked{% endif %}
+                           onchange="toggleBalanceDeductionField()"
                            hx-get="/orders/new/fee" hx-trigger="change" hx-include="#create-order-form" hx-target="#fee-preview" hx-swap="innerHTML">
                     <span><i class="bi bi-cash-stack"></i> 餘額扣款</span>
                 </label>
                 <label class="payment-method-option">
                     <input type="radio" name="customer_payment_method" value="cod"
                            {% if customer_payment_method == 'cod' %}checked{% endif %}
+                           onchange="toggleBalanceDeductionField()"
                            hx-get="/orders/new/fee" hx-trigger="change" hx-include="#create-order-form" hx-target="#fee-preview" hx-swap="innerHTML">
                     <span><i class="bi bi-box-seam"></i> 貨到付款</span>
                 </label>
+            </div>
+            <div id="balance-deduction-field" class="edit-field create-field card-cost-field {% if customer_payment_method != 'balance' %}is-hidden{% endif %}">
+                <label for="new-balance-deduction">本次儲值金扣款金額（台幣）</label>
+                <div class="input-prefix">
+                    <span>NT$</span>
+                    <input id="new-balance-deduction" name="balance_deduction_amount" type="number"
+                           value="{{ balance_deduction_amount }}" min="0" step="0.01" max="999999999.99"
+                           placeholder="留空＝全額扣款"
+                           {% if customer_payment_method != 'balance' %}disabled{% endif %}
+                           hx-get="/orders/new/fee" hx-trigger="input changed delay:350ms"
+                           hx-include="#create-order-form" hx-target="#fee-preview" hx-swap="innerHTML">
+                </div>
+                <div class="fee-rule-note">若只需補差價，輸入這次實際要扣的金額即可。</div>
             </div>
         </div>
 
@@ -241,4 +258,20 @@ function toggleCardCostField() {
     if (!isCard) input.value = '';
 }
 toggleCardCostField();
+function toggleBalanceDeductionField() {
+    const method = document.querySelector('#create-order-form input[name="customer_payment_method"]:checked');
+    const block = document.getElementById('balance-deduction-field');
+    const input = document.getElementById('new-balance-deduction');
+    if (!method || !block || !input) return;
+    const isBalance = method.value === 'balance';
+    block.classList.toggle('is-hidden', !isBalance);
+    input.disabled = !isBalance;
+}
+function togglePaymentOnlyHint() {
+    const platform = document.getElementById('new-platform');
+    const hint = document.getElementById('payment-only-hint');
+    if (platform && hint) hint.classList.toggle('is-hidden', platform.value !== '代付');
+}
+toggleBalanceDeductionField();
+togglePaymentOnlyHint();
 </script>

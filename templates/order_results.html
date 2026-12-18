@@ -73,6 +73,8 @@
         <td>
           {% if order.order_status == "取消" %}
             <span class="status status-cancel">已取消</span>
+          {% elif order.platform == '代付' and not order.tracking_number and (order.weight_kg or 0)|float == 0 %}
+            <span class="status status-returned">無需運回</span>
           {% elif order.is_returned %}
             <span class="status status-returned">已運回</span>
           {% elif order.is_arrived %}

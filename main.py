@@ -354,18 +354,29 @@ def normalize_customer_payment_method(value) -> str:
     return method
 
 
-def is_payment_order_customer(customer_name: str) -> bool:
-    return str(customer_name or "").strip() == "代付"
+def is_payment_order(platform, customer_name="") -> bool:
+    """平台是新版分類依據；報表傳入姓名時兼容舊版代付記錄。"""
+    return (
+        str(platform or "").strip() == "代付"
+        or str(customer_name or "").strip() == "代付"
+    )
 
 
-def current_customer_exchange_rate(cursor, customer_name: str = "") -> Decimal:
+def is_payment_only_order(platform, tracking, weight) -> bool:
+    """純代付無物流，不列入待運回；有物流的代付仍保留原物流流程。"""
+    return (is_payment_order(platform)
+            and not str(tracking or "").strip()
+            and Decimal(str(weight or 0)) == 0)
+
+
+def current_customer_exchange_rate(cursor, platform: str = "") -> Decimal:
     """新增訂單的定價匯率。
 
-    客戶姓名完全等於「代付」→ 使用 payment_exchange_rate。
+    下單平台為「代付」→ 使用 payment_exchange_rate。
     其他訂單 → 使用 current_exchange_rate（代購匯率 / 前台顯示匯率）。
     若代付匯率尚未建立，安全退回目前代購匯率。
     """
-    use_payment_rate = is_payment_order_customer(customer_name)
+    use_payment_rate = is_payment_order(platform)
     setting_key = "payment_exchange_rate" if use_payment_rate else "current_exchange_rate"
 
     cursor.execute(
@@ -656,10 +667,7 @@ def fetch_platforms():
 
             rows = cursor.fetchall()
 
-            return [
-                row["platform"]
-                for row in rows
-            ]
+            return sorted({"代付", *(row["platform"] for row in rows)})
 
     finally:
 
@@ -728,7 +736,10 @@ def query_orders(
             conditions.append("amount_rmb = %s")
             params.append(amount_value)
 
-    if search_platform:
+    if search_platform == "代付":
+        conditions.append("(TRIM(COALESCE(platform, '')) = %s OR TRIM(COALESCE(customer_name, '')) = %s)")
+        params.extend(["代付", "代付"])
+    elif search_platform:
         conditions.append("platform LIKE %s")
         params.append(f"%{search_platform}%")
 
@@ -757,6 +768,15 @@ def query_orders(
             conditions.append("COALESCE(order_status, '正常') <> '取消'")
         elif unreturned == "0":
             conditions.append("COALESCE(is_returned, 0) = 1")
+
+    if (search_arrived_status in ("arrived", "unarrived")
+            or search_returned_status in ("returned", "unreturned")
+            or (not search_returned_status and unreturned in ("0", "1"))):
+        conditions.append(
+            "NOT (TRIM(COALESCE(platform, '')) = '代付' "
+            "AND TRIM(COALESCE(tracking_number, '')) = '' "
+            "AND COALESCE(weight_kg, 0) = 0)"
+        )
 
     if search_error:
         return {
@@ -1878,6 +1898,9 @@ async def update_order(
 
 
 
+            if is_payment_only_order(platform_value, tracking_value, weight_value):
+                arrived_value = returned_value = 1
+
             # Update
             cursor.execute(
                 """
@@ -2549,7 +2572,7 @@ async def restore_deleted_order(
 # =========================================================
 
 ORDER_PLATFORMS = (
-    "集運", "拼多多", "淘寶", "閒魚", "1688", "微店",
+    "集運", "代付", "拼多多", "淘寶", "閒魚", "1688", "微店",
     "小紅書", "抖音", "京東", "得物",
 )
 VIP_DISCOUNT = {
@@ -2595,6 +2618,21 @@ def valid_add_amount(raw: str, field: str, max_value: str) -> Decimal:
     return value.quantize(Decimal("0.01"))
 
 
+def resolve_balance_deduction(method: str, raw, total: Decimal) -> Decimal:
+    """空白=全額扣款；指定金額必須在應收範圍內，最多兩位小數。"""
+    if method != "balance":
+        return Decimal("0.00")
+    raw = str(raw or "").strip()
+    if not raw:
+        return total.quantize(Decimal("0.01"))
+    amount = valid_add_amount(raw, "儲值金扣款金額", "999999999.99")
+    if amount > total:
+        raise HTTPException(status_code=422, detail=f"儲值金扣款金額不可超過本單應收 NT${total:.0f}")
+    if amount == 0 and total > 0:
+        raise HTTPException(status_code=422, detail="儲值金扣款金額須大於 0；若不扣款請選擇其他付款方式")
+    return amount
+
+
 def add_order_context(**updates):
     state = {
         "order_time": datetime.now(ZoneInfo("Asia/Taipei")).date().isoformat(),
@@ -2609,6 +2647,7 @@ def add_order_context(**updates):
         "current_exchange_rate": Decimal("4.7800"),
         "member_balance": Decimal("0.00"),
         "balance_recharge_amount": "",
+        "balance_deduction_amount": "",
         "balance_prompt": False,
         "balance_prompt_message": "",
         "balance_required_twd": Decimal("0.00"),
@@ -2644,7 +2683,7 @@ def new_order_page_context(**updates):
                 )
             context["customer_names"] = sorted(names)
             context["member_level"] = member_level_for_name(cursor, context["customer_name"])
-            context["current_exchange_rate"] = current_customer_exchange_rate(cursor, context["customer_name"])
+            context["current_exchange_rate"] = current_customer_exchange_rate(cursor, context["platform"])
             member = member_identity_for_name(cursor, str(context.get("customer_name") or "").strip())
             if member:
                 cursor.execute(
@@ -2675,7 +2714,13 @@ def new_order_page_context(**updates):
             context.get("extra_discount"), gross_total
         )
         total = (gross_total - activity_discount).quantize(Decimal("1"))
+        method = normalize_customer_payment_method(context.get("customer_payment_method"))
+        deduction = resolve_balance_deduction(method, context.get("balance_deduction_amount"), total)
         context.update({
+            "balance_deduction_twd": deduction,
+            "other_payment_twd": total - deduction,
+            "balance_enough": context["member_balance"] >= deduction,
+            "customer_payment_label": CUSTOMER_PAYMENT_METHODS[method],
             "base_fee": base,
             "calculated_fee": fee,
             "vip_discount": discount,
@@ -2683,11 +2728,12 @@ def new_order_page_context(**updates):
             "activity_discount_twd": activity_discount,
             "customer_total_twd": total,
             "order_type_label": (
-                "代付" if is_payment_order_customer(context.get("customer_name")) else "代購"
+                "代付" if is_payment_order(context.get("platform")) else "代購"
             ),
         })
-    except HTTPException:
+    except HTTPException as exc:
         context.update({
+            "error_message": context.get("error_message") or exc.detail,
             "base_fee": None,
             "calculated_fee": None,
             "vip_discount": None,
@@ -2713,6 +2759,7 @@ def new_order_fee(
     amount_rmb: str = "0",
     extra_discount: str = "0",
     customer_payment_method: str = "bank_transfer",
+    balance_deduction_amount: str = "",
     admin: str = Depends(verify_admin),
 ):
     ensure_customer_payment_balance_schema()
@@ -2733,7 +2780,7 @@ def new_order_fee(
     try:
         with conn.cursor() as cursor:
             level = member_level_for_name(cursor, customer_name.strip())
-            rate = current_customer_exchange_rate(cursor, customer_name.strip())
+            rate = current_customer_exchange_rate(cursor, platform)
             member = member_identity_for_name(cursor, customer_name.strip())
             balance = Decimal("0.00")
             if member:
@@ -2756,6 +2803,13 @@ def new_order_fee(
             context={"error_message": exc.detail},
         )
     total = (gross_total - activity_discount).quantize(Decimal("1"))
+    try:
+        deduction = resolve_balance_deduction(method, balance_deduction_amount, total)
+    except HTTPException as exc:
+        return templates.TemplateResponse(
+            request=request, name="new_order_fee.html",
+            context={"error_message": exc.detail},
+        )
     return templates.TemplateResponse(
         request=request,
         name="new_order_fee.html",
@@ -2766,13 +2820,15 @@ def new_order_fee(
             "vip_discount": discount,
             "customer_payment_method": method,
             "customer_payment_label": CUSTOMER_PAYMENT_METHODS[method],
-            "order_type_label": "代付" if is_payment_order_customer(customer_name) else "代購",
+            "order_type_label": "代付" if is_payment_order(platform) else "代購",
             "current_exchange_rate": rate,
             "gross_customer_total_twd": gross_total,
             "activity_discount_twd": activity_discount,
             "customer_total_twd": total,
             "member_balance": balance,
-            "balance_enough": balance >= total,
+            "balance_deduction_twd": deduction,
+            "other_payment_twd": total - deduction,
+            "balance_enough": balance >= deduction,
             "error_message": "",
         },
     )
@@ -2819,6 +2875,7 @@ def create_order(
     card_cost_twd: str = Form(""),
     customer_payment_method: str = Form("bank_transfer"),
     balance_recharge_amount: str = Form(""),
+    balance_deduction_amount: str = Form(""),
     weight_kg: str = Form("0"),
     is_arrived: Optional[str] = Form(None),
     is_returned: Optional[str] = Form(None),
@@ -2840,6 +2897,7 @@ def create_order(
                   card_cost_twd=card_cost_twd,
                   customer_payment_method=customer_method,
                   balance_recharge_amount=balance_recharge_amount,
+                  balance_deduction_amount=balance_deduction_amount,
                   weight_kg=weight_kg, is_arrived=is_arrived == "1",
                   is_returned=is_returned == "1", remarks=remarks,
                   keep_last_name=keep_name)
@@ -2855,6 +2913,10 @@ def create_order(
         return bad("請輸入客戶姓名（最多 50 字）")
     if platform not in ORDER_PLATFORMS:
         return bad("請選擇有效的平台")
+    if name == "代付" and platform != "代付":
+        return bad("代付訂單請在下單平台選擇「代付」，並輸入客戶姓名")
+    if name == "代付" and customer_method == "balance":
+        return bad("儲值金扣款請輸入實際會員姓名，不可使用「代付」作為姓名")
     if len(tracking) > 50:
         return bad("物流單號最多 50 字")
     if len(notes) > 65535:
@@ -2880,7 +2942,7 @@ def create_order(
     recharge_amount = Decimal("0.00")
     recharge_raw = str(balance_recharge_amount or "").strip()
 
-    if recharge_raw:
+    if recharge_raw and customer_method == "balance":
         try:
             recharge_amount = Decimal(recharge_raw).quantize(Decimal("0.01"))
         except (InvalidOperation, ValueError):
@@ -2910,7 +2972,7 @@ def create_order(
                 raise RuntimeError("新增或讀取會員失敗")
             member_id = int(member["member_id"])
             level = str(member.get("member_level") or "一般會員")
-            rate = current_customer_exchange_rate(cursor, name)
+            rate = current_customer_exchange_rate(cursor, platform)
             original_fee, fee, discount = customer_fee_for_payment(
                 amount, level, platform, customer_method
             )
@@ -2926,11 +2988,14 @@ def create_order(
                 gross_total_twd - activity_discount
             ).quantize(Decimal("1"))
 
-            if customer_method == "balance":
+            deduction = resolve_balance_deduction(customer_method, balance_deduction_amount, total_twd)
+            payment_only = is_payment_only_order(platform, tracking, weight)
+
+            if customer_method == "balance" and deduction > 0:
                 current_balance = member_balance_locked(cursor, member_id)
                 shortage = max(
                     Decimal("0.00"),
-                    (total_twd - current_balance).quantize(Decimal("0.01")),
+                    (deduction - current_balance).quantize(Decimal("0.01")),
                 )
 
                 if shortage > 0 and recharge_amount <= 0:
@@ -2939,7 +3004,7 @@ def create_order(
                         request,
                         message="會員餘額不足，是否有充值？",
                         current_balance=current_balance,
-                        required_twd=total_twd,
+                        required_twd=deduction,
                         shortage_twd=shortage,
                         recharge_amount="",
                     )
@@ -2949,16 +3014,16 @@ def create_order(
                         current_balance + recharge_amount
                     ).quantize(Decimal("0.01"))
 
-                    if balance_after_recharge < total_twd:
+                    if balance_after_recharge < deduction:
                         shortage_after = (
-                            total_twd - balance_after_recharge
+                            deduction - balance_after_recharge
                         ).quantize(Decimal("0.01"))
                         conn.rollback()
                         return balance_recharge_modal_response(
                             request,
                             message="充值後餘額仍不足，請確認充值金額。",
                             current_balance=current_balance,
-                            required_twd=total_twd,
+                            required_twd=deduction,
                             shortage_twd=shortage_after,
                             recharge_amount=f"{recharge_amount:.2f}",
                         )
@@ -2985,26 +3050,23 @@ def create_order(
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (date_value, name, platform, tracking or None, amount,
                  purchase_method, card_cost, customer_method, rate, total_twd,
-                 Decimal("0.00"), (member_id if customer_method == "balance" else None),
-                 weight, int(is_arrived == "1"), int(is_returned == "1"), fee, notes or None,
+                 deduction, (member_id if deduction > 0 else None),
+                 weight, int(payment_only or is_arrived == "1"),
+                 int(payment_only or is_returned == "1"), fee, notes or None,
                  rate, level, original_fee, discount, fee, activity_discount),
             )
             new_id = cursor.lastrowid
 
-            if customer_method == "balance":
+            if customer_method == "balance" and deduction > 0:
                 change_member_balance(
                     cursor,
                     member_id=member_id,
-                    change_amount=-total_twd,
+                    change_amount=-deduction,
                     action_type="order_balance_payment",
                     admin_username=admin,
                     order_id=new_id,
                     note=f"訂單 #{new_id} 餘額扣款",
                     prevent_negative=True,
-                )
-                cursor.execute(
-                    "UPDATE orders SET balance_deducted_twd = %s WHERE order_id = %s",
-                    (total_twd, new_id),
                 )
 
             new_order = fetch_locked_order(cursor, new_id)
@@ -6695,7 +6757,7 @@ def _profit_rows(start_date, end_date, rates_by_month):
         order_time = row.get("order_time")
         month_key = order_time.strftime("%Y-%m") if order_time else ""
         rate_row = rates_by_month.get(month_key)
-        is_payment = str(row.get("customer_name") or "").strip() == "代付"
+        is_payment = is_payment_order(row.get("platform"), row.get("customer_name"))
 
         payment_method = normalize_purchase_payment_method(
             row.get("purchase_payment_method")
