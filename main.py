@@ -32,6 +32,7 @@ from fastapi.responses import RedirectResponse, Response
 from shipping_excel import make_sellnow_xlsm, make_shipping_detail_xlsx
 from profit_excel import make_profit_xlsx
 from member_balance_excel import make_member_balance_xlsx
+from return_recipient import decrypt_recipient, valid_shop_recipient, make_return_order_xlsm
 
 
 # =========================================================
@@ -4138,6 +4139,14 @@ def ensure_return_request_tables():
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
                 """
             )
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS customer_return_recipients (
+                    request_id INT NOT NULL PRIMARY KEY,
+                    recipient_ciphertext TEXT NOT NULL,
+                    CONSTRAINT fk_return_recipient_request FOREIGN KEY (request_id)
+                        REFERENCES customer_return_requests(request_id) ON DELETE CASCADE
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+            """)
         conn.commit()
     except Exception:
         conn.rollback()
@@ -4174,7 +4183,8 @@ def return_request_rows(status="pending", customer=""):
                     r.estimated_fee,
                     r.status,
                     r.created_at,
-                    r.updated_at
+                    r.updated_at,
+                    EXISTS(SELECT 1 FROM customer_return_recipients p WHERE p.request_id=r.request_id) AS has_recipient
                 FROM customer_return_requests r
                 {where_sql}
                 ORDER BY r.created_at DESC, r.request_id DESC
@@ -4219,11 +4229,12 @@ def fetch_return_request_detail(request_id: int):
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT request_id, customer_name, selected_shipping_batch,
+                SELECT r.request_id, customer_name, selected_shipping_batch,
                        delivery_method, total_count, total_weight, estimated_fee,
-                       status, created_at, updated_at
-                FROM customer_return_requests
-                WHERE request_id = %s
+                       r.status, r.created_at, r.updated_at, p.recipient_ciphertext
+                FROM customer_return_requests r
+                LEFT JOIN customer_return_recipients p ON p.request_id=r.request_id
+                WHERE r.request_id = %s
                 LIMIT 1
                 """,
                 (request_id,),
@@ -4254,6 +4265,11 @@ def fetch_return_request_detail(request_id: int):
             items = cursor.fetchall()
     finally:
         conn.close()
+    ciphertext = request_row.pop("recipient_ciphertext", None)
+    try:
+        request_row["recipient"] = decrypt_recipient(ciphertext, request_id)
+    except Exception:
+        request_row["recipient_error"] = "無法解密收件資訊，請確認後台加密金鑰"
     request_row["shipping_batch_short"] = return_batch_short_label(request_row.get("selected_shipping_batch"))
     request_row["total_weight_num"] = float(request_row.get("total_weight") or 0)
     request_row["estimated_fee_num"] = float(request_row.get("estimated_fee") or 0)
@@ -4298,7 +4314,88 @@ def shipping_request_detail(
         request=request,
         name="shipping_request_detail.html",
         context={"request_row": request_row, "items": items},
+        headers={"Cache-Control": "no-store"},
     )
+
+
+def selected_return_export_ids(form):
+    try:
+        ids = [int(value) for value in form.getlist("selected_request_ids")]
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="申請編號不正確")
+    if not 1 <= len(ids) <= 500 or len(ids) != len(set(ids)) or min(ids) <= 0:
+        raise HTTPException(status_code=422, detail="請選擇 1～500 筆不重複的運回申請")
+    return ids
+
+
+def return_export_rows(ids):
+    ensure_return_request_tables()
+    placeholders = ",".join(["%s"] * len(ids))
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(f"""
+                SELECT r.request_id, r.customer_name, r.selected_shipping_batch,
+                       r.estimated_fee, r.status, r.delivery_method, p.recipient_ciphertext
+                FROM customer_return_requests r
+                LEFT JOIN customer_return_recipients p ON r.request_id=p.request_id
+                WHERE r.request_id IN ({placeholders})
+                ORDER BY r.request_id
+            """, ids)
+            rows = cursor.fetchall()
+    finally:
+        conn.close()
+    if len(rows) != len(ids):
+        raise HTTPException(status_code=409, detail="部分申請已不存在")
+    bad = [str(row["request_id"]) for row in rows
+           if row["delivery_method"] != "賣貨便" or row["status"] not in ("pending", "processed")]
+    if bad:
+        raise HTTPException(status_code=422, detail="只能匯出待處理或已處理的賣貨便申請，請取消勾選 #" + ", #".join(bad))
+    for row in rows:
+        try:
+            row["recipient"] = decrypt_recipient(row.pop("recipient_ciphertext"), row["request_id"])
+        except Exception:
+            raise HTTPException(status_code=409, detail="收件資料無法解密，請確認後台金鑰設定")
+        if not valid_shop_recipient(row["recipient"]):
+            raise HTTPException(status_code=422, detail=f"申請 #{row['request_id']} 無完整六碼店號、姓名或手機，請勿匯出")
+        row["shipping_batch_short"] = return_batch_short_label(row["selected_shipping_batch"])
+        row["amount"] = int(Decimal(str(row["estimated_fee"] or 0)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        row["shipping"] = 38
+        row["product"] = ("橘貓代購 " + row["shipping_batch_short"] + " 運費")[:200]
+    return rows
+
+
+@app.post("/shipping/requests/export-preview")
+async def return_export_preview(request: Request, admin: str = Depends(verify_admin)):
+    _check_same_origin(request)
+    form = await request.form()
+    ids = selected_return_export_ids(form)
+    rows = return_export_rows(ids)
+    return templates.TemplateResponse(request=request, name="return_export_preview.html",
+        context={"rows": rows}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/shipping/requests/export")
+async def return_export_download(request: Request, admin: str = Depends(verify_admin)):
+    _check_same_origin(request)
+    form = await request.form()
+    ids = selected_return_export_ids(form)
+    rows = return_export_rows(ids)
+    try:
+        for row in rows:
+            rid = row["request_id"]
+            row["amount"] = int(form.get(f"amount_{rid}", ""))
+            row["shipping"] = int(form.get(f"shipping_{rid}", ""))
+            row["product"] = str(form.get(f"product_{rid}", "")).strip()
+            if not 1 <= len(row["product"]) <= 200 or re.search(r"[\x00-\x1f\x7f]", row["product"]):
+                raise ValueError(f"申請 #{rid} 商品名稱不正確")
+        data = make_return_order_xlsm(rows)
+    except (TypeError, ValueError) as exc:
+        return templates.TemplateResponse(request=request, name="return_export_preview.html",
+            context={"rows": rows, "error": str(exc)}, status_code=422, headers={"Cache-Control":"no-store"})
+    filename = quote("賣貨便_運回訂單匯入_" + datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y%m%d_%H%M") + ".xlsm")
+    return Response(content=data, media_type="application/vnd.ms-excel.sheet.macroEnabled.12",
+        headers={"Content-Disposition": "attachment; filename*=UTF-8''" + filename, "Cache-Control":"no-store"})
 
 
 @app.post("/shipping/requests/apply")

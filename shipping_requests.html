@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}前台運回申請｜橘貓代購{% endblock %}
+
+{% block content %}
+<div class="page-header ship-page-title">
+  <div>
+    <h1><span class="page-title-icon"><i class="bi bi-truck"></i></span>出貨管理</h1>
+    <p>查看客戶從前台送出的運回申請，確認包裹後再標記申請狀態。</p>
+  </div>
+
+  <div class="ship-page-tabs">
+    <a class="ship-page-tab" href="/shipping">
+      <i class="bi bi-box-seam"></i><span>可出貨名單</span>
+    </a>
+    <a class="ship-page-tab active" href="/shipping/requests">
+      <i class="bi bi-envelope-paper"></i><span>前台運回申請</span>
+    </a>
+  </div>
+</div>
+
+{% if message %}
+<div class="frontend-message success" style="margin-bottom:18px;">
+  <i class="bi bi-check2-circle"></i><span>{{ message }}</span>
+</div>
+{% endif %}
+{% if error %}
+<div class="frontend-message error" style="margin-bottom:18px;">
+  <i class="bi bi-exclamation-circle"></i><span>{{ error }}</span>
+</div>
+{% endif %}
+
+<div class="search-card">
+  <form method="get" action="/shipping/requests" class="return-request-filter">
+    <div class="return-filter-field">
+      <label>申請狀態</label>
+      <select name="status">
+        <option value="pending" {% if status == 'pending' %}selected{% endif %}>待處理</option>
+        <option value="processed" {% if status == 'processed' %}selected{% endif %}>已處理</option>
+        <option value="cancelled" {% if status == 'cancelled' %}selected{% endif %}>已取消</option>
+        <option value="all" {% if status == 'all' %}selected{% endif %}>全部</option>
+      </select>
+    </div>
+
+    <div class="return-filter-field return-filter-name">
+      <label>客戶姓名</label>
+      <input type="text" name="customer" value="{{ customer }}" placeholder="輸入客戶姓名">
+    </div>
+
+    <div class="return-filter-actions">
+      <a class="clear-filter-button" href="/shipping/requests">清除條件</a>
+      <button class="search-button" type="submit">
+        <i class="bi bi-search"></i><span>查詢</span>
+      </button>
+    </div>
+  </form>
+</div>
+
+<div class="dashboard-grid return-request-metrics">
+  <div class="dashboard-card">
+    <div><div class="card-label">目前顯示申請</div><div class="card-value">{{ requests|length }} <small>筆</small></div></div>
+  </div>
+  <div class="dashboard-card">
+    <div><div class="card-label">總包裹件數</div><div class="card-value">{{ total_count }} <small>件</small></div></div>
+  </div>
+  <div class="dashboard-card">
+    <div><div class="card-label">總重量</div><div class="card-value">{{ '%.2f'|format(total_weight) }} <small>kg</small></div></div>
+  </div>
+  <div class="dashboard-card profit-kpi-main">
+    <div><div class="card-label">前台預估運費合計</div><div class="card-value">NT$ {{ '%.0f'|format(total_fee) }}</div></div>
+  </div>
+</div>
+
+<div class="search-card">
+  <div class="return-detail-head" style="margin-bottom:6px;">
+    <div>
+      <span class="frontend-card-icon" style="width:36px;height:36px;">
+        <i class="bi bi-envelope-paper"></i>
+      </span>
+      <strong>前台運回申請</strong>
+    </div>
+  </div>
+
+  {% if requests %}
+  <form method="post" action="/shipping/requests/apply" id="returnRequestBatchForm">
+    <input type="hidden" name="status_filter" value="{{ status }}">
+    <input type="hidden" name="customer_filter" value="{{ customer }}">
+
+    {% if status != 'cancelled' %}
+    <div class="return-request-toolbar">
+      <label class="return-select-all">
+        <input type="checkbox" id="returnSelectAll">
+        <span>全選本頁可勾選申請</span>
+      </label>
+
+      <div class="return-request-actions">
+        <button type="button" class="frontend-primary" style="background:#fff9ef;color:#a4610a;border:1px solid #edc68e" id="returnSelectShop">
+          <i class="bi bi-check2-square"></i><span>全選賣貨便</span>
+        </button>
+        <button type="submit" formaction="/shipping/requests/export-preview" class="frontend-primary" style="background:#fff9ef;color:#a4610a;border:1px solid #edc68e">
+          <i class="bi bi-download"></i><span>匯出賣貨便訂單</span>
+        </button>
+        {% if status == 'pending' %}
+        <button type="submit" name="action" value="processed" class="frontend-primary">
+          <i class="bi bi-check2-circle"></i><span>標記已處理</span>
+        </button>
+
+        <button type="submit" name="action" value="cancelled" class="return-cancel-btn">
+          <i class="bi bi-trash3"></i><span>標記取消</span>
+        </button>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="profit-table-wrap">
+      <table class="profit-table return-request-table">
+        <thead>
+          <tr>
+            <th style="width:46px;">取</th>
+            <th>申請</th>
+            <th>客戶</th>
+            <th>船班</th>
+            <th>台灣端寄送</th>
+            <th>件數</th>
+            <th>總重量</th>
+            <th>預估運費</th>
+            <th>申請時間（台灣）</th>
+            <th>狀態</th>
+            <th>明細</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in requests %}
+          <tr>
+            <td>
+              {% if row.status == 'pending' or (row.status == 'processed' and row.delivery_method == '賣貨便' and row.has_recipient) %}
+              <input class="return-row-checkbox" type="checkbox"
+                     name="selected_request_ids" value="{{ row.request_id }}" data-shop-export="{{ 1 if row.delivery_method == '賣貨便' and row.has_recipient else 0 }}">
+              {% endif %}
+            </td>
+            <td><strong>#{{ row.request_id }}</strong></td>
+            <td>{{ row.customer_name }}</td>
+            <td>{{ row.shipping_batch_short }}</td>
+            <td>{{ row.delivery_method }}
+              {% if not row.has_recipient %}<small style="display:block;color:#999">無收件資料</small>{% endif %}
+            </td>
+            <td>{{ row.total_count }}</td>
+            <td>{{ '%.2f'|format(row.total_weight_num) }} kg</td>
+            <td>NT$ {{ '%.0f'|format(row.estimated_fee_num) }}</td>
+            <td class="return-created-at">{{ row.created_at_tw }}</td>
+            <td><span class="return-status {{ row.status }}">{{ row.status_label }}</span></td>
+            <td>
+              <button
+                class="return-detail-btn"
+                type="button"
+                hx-get="/shipping/requests/{{ row.request_id }}/detail"
+                hx-target="#return-detail-{{ row.request_id }}"
+                hx-swap="innerHTML">
+                查看
+              </button>
+            </td>
+          </tr>
+          <tr class="return-detail-row">
+            <td colspan="11">
+              <div id="return-detail-{{ row.request_id }}" class="return-detail-container"></div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+  {% else %}
+  <div class="empty-state">目前沒有符合條件的前台運回申請。</div>
+  {% endif %}
+</div>
+
+<script>
+(function() {
+  const form = document.getElementById("returnRequestBatchForm");
+  if (!form) return;
+  const selectAll = document.getElementById("returnSelectAll");
+  if (!selectAll) return;
+  const boxes = () => Array.from(form.querySelectorAll(".return-row-checkbox"));
+  function update() {
+    const items = boxes();
+    selectAll.checked = items.length > 0 && items.every(item => item.checked);
+    selectAll.indeterminate = items.some(item => item.checked) && !selectAll.checked;
+  }
+  selectAll.addEventListener("change", () => { boxes().forEach(box => box.checked = selectAll.checked); update(); });
+  document.getElementById("returnSelectShop")?.addEventListener("click", () => {
+    boxes().forEach(box => box.checked = box.dataset.shopExport === "1"); update();
+  });
+  boxes().forEach(box => box.addEventListener("change", update));
+  form.addEventListener("submit", e => {
+    const selected = boxes().filter(box=>box.checked);
+    if (!selected.length) { e.preventDefault(); alert("請先勾選申請。"); return; }
+    if (e.submitter?.getAttribute("formaction") === "/shipping/requests/export-preview" &&
+        selected.some(box=>box.dataset.shopExport!=="1")) {
+      e.preventDefault(); alert("請只勾選有收件資料的賣貨便申請，或按「全選賣貨便」。");
+    }
+  });
+})();
+</script>
+{% endblock %}
