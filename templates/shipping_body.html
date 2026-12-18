@@ -109,8 +109,8 @@
                 {% endfor %}
               </details>
             </td>
-            <td>{% if group.unknown_method %}待確認{% else %}NT$ {{ group.domestic_fee }}{% endif %}</td>
-            <td class="ship-fee-total">{% if group.partial %}包裹未列齊{% elif group.unknown_method %}寄送方式待確認{% else %}NT$ {{ group.estimated_total }}{% endif %}</td>
+            <td>{% if group.unknown_method %}-{% else %}NT$ {{ group.domestic_fee }}{% endif %}</td>
+            <td class="ship-fee-total">{% if group.partial %}包裹未列齊{% elif group.unknown_method %}-{% else %}NT$ {{ group.estimated_total }}{% endif %}</td>
           </tr>
         {% endfor %}
         </tbody>
