@@ -3488,6 +3488,53 @@ def shipping_rows(mode="ready", customer="", hide_delayed=False, hide_notified=F
     return rows, int(has_more)
 
 
+SHIPPING_RATE_DEFAULTS = {
+    "purchase_shipping_rate": Decimal("70"),
+    "forwarding_shipping_rate": Decimal("90"),
+}
+
+
+def parse_shipping_rate(value):
+    """只接受正數、最多小數二位的每公斤台幣費率。"""
+    try:
+        rate = Decimal(str(value).strip())
+        if not rate.is_finite() or not (Decimal("0.01") <= rate <= Decimal("100000")):
+            return None
+        if rate != rate.quantize(Decimal("0.01")):
+            return None
+        return rate
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
+
+def normalize_shipping_rates(values):
+    return {
+        key: parse_shipping_rate(values.get(key)) or default
+        for key, default in SHIPPING_RATE_DEFAULTS.items()
+    }
+
+
+def configured_shipping_rates():
+    """出貨統整及賣貨便匯出與前台定價共用 site_settings。"""
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT setting_key, setting_value FROM site_settings
+                WHERE setting_key IN ('purchase_shipping_rate', 'forwarding_shipping_rate')
+                """
+            )
+            values = {row["setting_key"]: row["setting_value"] for row in cursor.fetchall()}
+        return normalize_shipping_rates(values)
+    except pymysql.err.ProgrammingError as exc:
+        if exc.args and exc.args[0] == 1146:  # 舊資料庫尚未建立設定表
+            return normalize_shipping_rates({})
+        raise
+    finally:
+        conn.close()
+
+
 def shipping_billable_weight(weight, kind):
     """每位客戶、每一種包裹分類合併重量後，以 0.5 kg 進位。"""
     weight = max(Decimal("0"), Decimal(str(weight or 0)))
@@ -3498,8 +3545,9 @@ def shipping_billable_weight(weight, kind):
     return max(Decimal("1.0"), rounded) if kind == "forwarding" else max(Decimal("0.5"), rounded)
 
 
-def shipping_fee_breakdown(rows):
-    """同一客戶分成純集運/代購兩池，各自合重計費；不同客戶分別進位。"""
+def shipping_fee_breakdown(rows, rates=None):
+    """出貨統整保留原分池規則；宅配最低 2 kg 僅用於指定運回申請。"""
+    rates = normalize_shipping_rates(rates or {})
     grouped = {}
     for row in rows:
         if row.get("is_returned") or row.get("order_status") == "取消":
@@ -3521,9 +3569,11 @@ def shipping_fee_breakdown(rows):
     for g in grouped.values():
         g["forwarding_billed_weight"] = shipping_billable_weight(g["forwarding_weight"], "forwarding")
         g["purchase_billed_weight"] = shipping_billable_weight(g["purchase_weight"], "purchase")
-        g["forwarding_fee"] = g["forwarding_billed_weight"] * Decimal("90")
-        g["purchase_fee"] = g["purchase_billed_weight"] * Decimal("70")
-        g["total_fee"] = g["forwarding_fee"] + g["purchase_fee"]
+        g["forwarding_fee"] = g["forwarding_billed_weight"] * rates["forwarding_shipping_rate"]
+        g["purchase_fee"] = g["purchase_billed_weight"] * rates["purchase_shipping_rate"]
+        g["total_fee"] = (g["forwarding_fee"] + g["purchase_fee"]).quantize(
+            Decimal("1"), rounding=ROUND_HALF_UP
+        )
         groups.append(g)
     return groups
 
@@ -3600,7 +3650,7 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
     # 已運回訂單不進可選取清單、不計重量或運費（SQL 亦已排除）。
     rows = [row for row in rows if not row.get("is_returned")]
     total_weight = sum((max(Decimal("0"), Decimal(str(row.get("weight_kg") or 0))) for row in rows), Decimal("0"))
-    groups = shipping_fee_breakdown(rows)
+    groups = shipping_fee_breakdown(rows, configured_shipping_rates() if rows else None)
     # 備註標記與統整表共用同一批訂單；前台申請另外一次批次查詢。
     groups_by_name = {g["name"]: g for g in groups}
     processed_requests = shipping_processed_requests_for_rows(rows)
@@ -3974,7 +4024,7 @@ def shipping_export(
         export_rows = [row for row in rows if row["customer_name"] in chosen]
 
     # 統整表的價格仍依同一位客戶「純集運 / 代購」分池合重後計算。
-    groups = shipping_fee_breakdown(export_rows)
+    groups = shipping_fee_breakdown(export_rows, configured_shipping_rates() if export_rows else None)
     date_code = ship_date.strftime("%Y%m%d")
 
     try:
@@ -7191,6 +7241,12 @@ def ensure_frontend_config_tables_admin():
                 """,
                 (_purchase_rate_default,),
             )
+            cursor.execute(
+                """
+                INSERT IGNORE INTO site_settings (setting_key, setting_value)
+                VALUES ('purchase_shipping_rate', '70'), ('forwarding_shipping_rate', '90')
+                """
+            )
         conn.commit()
     except Exception:
         conn.rollback()
@@ -7245,7 +7301,9 @@ def frontend_settings_context(message="", error=""):
                 WHERE setting_key IN (
                     'orders_last_update_time',
                     'current_exchange_rate',
-                    'payment_exchange_rate'
+                    'payment_exchange_rate',
+                    'purchase_shipping_rate',
+                    'forwarding_shipping_rate'
                 )
                 """
             )
@@ -7327,6 +7385,9 @@ def frontend_settings_context(message="", error=""):
         "rate_updated_at": settings.get("current_exchange_rate", {}).get("updated_at"),
         "payment_rate": payment_rate,
         "payment_rate_updated_at": settings.get("payment_exchange_rate", {}).get("updated_at"),
+        **normalize_shipping_rates({
+            key: row.get("setting_value") for key, row in settings.items()
+        }),
         "batches": batches,
         "delivery_types": FRONTEND_DELIVERY_TYPES,
         "contents": [
@@ -7491,6 +7552,40 @@ def frontend_save_payment_exchange_rate(
         conn.close()
     return _frontend_redirect(message=f"代付匯率已更新為 {rate_text}。")
 
+
+
+@app.post("/frontend-settings/shipping-rates")
+def frontend_save_shipping_rates(
+    request: Request,
+    purchase_shipping_rate: str = Form(""),
+    forwarding_shipping_rate: str = Form(""),
+    admin: str = Depends(verify_admin),
+):
+    _check_same_origin(request)
+    purchase = parse_shipping_rate(purchase_shipping_rate)
+    forwarding = parse_shipping_rate(forwarding_shipping_rate)
+    if purchase is None or forwarding is None:
+        return _frontend_redirect(error="國際運費須為正數（最多小數二位），請重新輸入。")
+    ensure_frontend_config_tables_admin()
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO site_settings (setting_key, setting_value)
+                VALUES ('purchase_shipping_rate', %s), ('forwarding_shipping_rate', %s)
+                ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)
+                """,
+                (format(purchase.quantize(Decimal("0.01")), "f"),
+                 format(forwarding.quantize(Decimal("0.01")), "f")),
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return _frontend_redirect(message="國際運費已更新。")
 
 
 FRONTEND_CONTENT_TYPES = {

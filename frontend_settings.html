@@ -1,0 +1,1061 @@
+{% extends "base.html" %}
+{% block title %}前台設定｜橘貓代購{% endblock %}
+{% block content %}
+
+<style>
+/* v3.15 - scoped to this page so it does not depend on static cache */
+#frontendSettingsV315{
+  --fs-orange:#f29a38;
+  --fs-orange-deep:#d97812;
+  --fs-orange-soft:#fff6ea;
+  --fs-text:#222;
+  --fs-muted:#8b8b8b;
+  --fs-line:#ececec;
+  --fs-card:#fff;
+}
+#frontendSettingsV315 *{box-sizing:border-box}
+#frontendSettingsV315 .fs-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+#frontendSettingsV315 .fs-head h1{margin:0;font-size:27px;display:flex;align-items:center;gap:10px}
+#frontendSettingsV315 .fs-title-icon,
+#frontendSettingsV315 .fs-section-icon{
+  width:36px;height:36px;border-radius:11px;
+  background:var(--fs-orange-soft);
+  border:1px solid #f1dcc0;
+  color:var(--fs-orange-deep);
+  display:grid;place-items:center;
+}
+#frontendSettingsV315 .fs-alert{
+  margin-bottom:12px;padding:11px 14px;border-radius:11px;
+  display:flex;align-items:center;gap:8px;font-size:13px
+}
+#frontendSettingsV315 .fs-alert.success{background:#eefaf1;color:#477b55}
+#frontendSettingsV315 .fs-alert.error{background:#fff1f1;color:#a94b4b}
+
+/* compact top settings */
+#frontendSettingsV315 .fs-quick-grid{
+  display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px;margin-bottom:14px
+}
+#frontendSettingsV315 .fs-quick-card{
+  background:#fff;border:1px solid var(--fs-line);border-radius:14px;
+  min-height:76px;padding:12px 13px;display:flex;align-items:center;gap:11px
+}
+#frontendSettingsV315 .fs-quick-icon{
+  width:38px;height:38px;flex:0 0 38px;border-radius:11px;
+  display:grid;place-items:center;background:var(--fs-orange-soft);
+  color:var(--fs-orange-deep);border:1px solid #f2dec3;font-size:17px
+}
+#frontendSettingsV315 .fs-quick-body{min-width:0;flex:1}
+#frontendSettingsV315 .fs-shipping-rates{grid-column:1/-1}
+#frontendSettingsV315 .fs-shipping-rates .fs-inline-form{max-width:680px}
+@media(max-width:480px){
+  #frontendSettingsV315 .fs-shipping-rates .fs-quick-icon{display:none}
+  #frontendSettingsV315 .fs-shipping-rates .fs-inline-form{flex-wrap:wrap}
+  #frontendSettingsV315 .fs-shipping-rates .fs-inline-form label{flex:1 1 130px}
+}
+
+#frontendSettingsV315 .fs-kicker{display:block;font-size:11px;color:#999;margin-bottom:4px}
+#frontendSettingsV315 .fs-value{font-size:15px;font-weight:800;color:#242424;white-space:nowrap}
+#frontendSettingsV315 .fs-inline-form{display:flex;align-items:flex-end;gap:7px;flex:1;min-width:0}
+#frontendSettingsV315 .fs-inline-form label{display:block;flex:1;min-width:0}
+#frontendSettingsV315 .fs-inline-form input{
+  width:100%;height:34px;border:1px solid #dedede;border-radius:8px;
+  padding:0 9px;font:inherit;font-size:13px;background:#fff;outline:none
+}
+#frontendSettingsV315 .fs-inline-form input:focus{border-color:var(--fs-orange)}
+#frontendSettingsV315 .fs-mini-btn{
+  height:34px;padding:0 11px;border:1px solid #efcfaa;border-radius:8px;
+  background:#fff8ef;color:#aa650e;font:inherit;font-size:12px;font-weight:750;
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap
+}
+
+/* main content card */
+#frontendSettingsV315 .fs-panel{
+  background:#fff;border:1px solid var(--fs-line);border-radius:16px;
+  padding:17px;margin-bottom:14px
+}
+#frontendSettingsV315 .fs-panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px
+}
+#frontendSettingsV315 .fs-panel-title{display:flex;align-items:center;gap:10px}
+#frontendSettingsV315 .fs-panel-title h2{margin:0;font-size:18px}
+#frontendSettingsV315 .fs-panel-title p{margin:4px 0 0;color:#999;font-size:11px}
+#frontendSettingsV315 .fs-primary-btn{
+  height:38px;padding:0 14px;border:1px solid var(--fs-orange-deep);border-radius:10px;
+  background:var(--fs-orange);color:#fff;font:inherit;font-size:12px;font-weight:800;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap
+}
+
+/* filter tabs - FAQ always visible */
+#frontendSettingsV315 .fs-tabs{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  padding:10px;background:#fafafa;border:1px solid #f0f0f0;border-radius:12px;margin-bottom:11px
+}
+#frontendSettingsV315 .fs-tab{
+  border:1px solid #e6e6e6;background:#fff;color:#666;border-radius:999px;
+  min-height:32px;padding:0 11px;font:inherit;font-size:11px;font-weight:700;cursor:pointer
+}
+#frontendSettingsV315 .fs-tab.active{
+  background:#fff4e6;border-color:#efc999;color:#bd6d10
+}
+#frontendSettingsV315 .fs-count{
+  display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;
+  border-radius:999px;background:#f4f4f4;color:#888;margin-left:4px;font-size:10px
+}
+#frontendSettingsV315 .fs-tab.active .fs-count{background:#f6dfc1;color:#a9610d}
+
+/* content list */
+#frontendSettingsV315 .fs-content-list{display:grid;gap:8px}
+#frontendSettingsV315 .fs-content-row{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;
+  border:1px solid #ededed;border-radius:12px;padding:12px 13px;background:#fff
+}
+#frontendSettingsV315 .fs-content-row.is-inactive{background:#fbfbfb;opacity:.78}
+#frontendSettingsV315 .fs-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+#frontendSettingsV315 .fs-chip{
+  display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:999px;
+  background:#f5f5f5;color:#777;font-size:10px;font-weight:750
+}
+#frontendSettingsV315 .fs-chip.type{background:#fff3e4;color:#b76609}
+#frontendSettingsV315 .fs-chip.on{background:#eaf7ee;color:#4d8059}
+#frontendSettingsV315 .fs-chip.off{background:#f2f2f2;color:#999}
+#frontendSettingsV315 .fs-chip.tag{background:#fffaf2;border:1px solid #f2dfc7}
+#frontendSettingsV315 .fs-content-row h3{margin:0;font-size:14px;line-height:1.45}
+#frontendSettingsV315 .fs-content-row p{
+  margin:4px 0 0;color:#8c8c8c;font-size:11px;line-height:1.5;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line
+}
+#frontendSettingsV315 .fs-row-side{display:flex;align-items:center;gap:9px}
+#frontendSettingsV315 .fs-updated{color:#aaa;font-size:10px;white-space:nowrap}
+#frontendSettingsV315 .fs-edit-btn{
+  height:32px;padding:0 10px;border:1px solid #ead3b5;border-radius:8px;
+  background:#fffaf3;color:#a96615;font:inherit;font-size:11px;font-weight:750;cursor:pointer
+}
+#frontendSettingsV315 .fs-filter-empty{
+  display:none;padding:24px;text-align:center;color:#aaa;font-size:12px;
+  border:1px dashed #dedede;border-radius:12px;background:#fcfcfc
+}
+
+/* modal */
+#frontendSettingsV315 dialog.fs-dialog{
+  width:min(760px,calc(100vw - 32px));max-height:calc(100vh - 44px);
+  border:0;border-radius:17px;padding:0;background:#fff;
+  box-shadow:0 24px 70px rgba(0,0,0,.2);overflow:auto
+}
+#frontendSettingsV315 dialog.fs-dialog::backdrop{background:rgba(28,28,28,.35);backdrop-filter:blur(2px)}
+#frontendSettingsV315 .fs-dialog-head{
+  position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #eee;
+  padding:15px 17px;display:flex;align-items:center;justify-content:space-between;gap:12px
+}
+#frontendSettingsV315 .fs-dialog-head strong{font-size:16px}
+#frontendSettingsV315 .fs-close{
+  width:32px;height:32px;border:0;border-radius:9px;background:#f5f5f5;
+  color:#666;font-size:20px;cursor:pointer
+}
+#frontendSettingsV315 .fs-dialog-body{padding:16px 17px 18px}
+#frontendSettingsV315 .fs-form-grid{
+  display:grid;grid-template-columns:150px 150px minmax(220px,1fr) 90px;gap:10px
+}
+#frontendSettingsV315 .fs-field{display:block}
+#frontendSettingsV315 .fs-field label,
+#frontendSettingsV315 .fs-label{display:block;color:#777;font-size:11px;margin-bottom:5px}
+#frontendSettingsV315 .fs-field input,
+#frontendSettingsV315 .fs-field select,
+#frontendSettingsV315 .fs-field textarea{
+  width:100%;border:1px solid #ddd;border-radius:9px;background:#fff;
+  padding:0 10px;font:inherit;font-size:13px;outline:none
+}
+#frontendSettingsV315 .fs-field input,
+#frontendSettingsV315 .fs-field select{height:38px}
+#frontendSettingsV315 .fs-field textarea{min-height:120px;padding:10px;resize:vertical}
+#frontendSettingsV315 .fs-field input:focus,
+#frontendSettingsV315 .fs-field select:focus,
+#frontendSettingsV315 .fs-field textarea:focus{border-color:var(--fs-orange)}
+#frontendSettingsV315 .fs-field-title{grid-column:3/4}
+#frontendSettingsV315 .fs-field-content{grid-column:1/-1}
+#frontendSettingsV315 .fs-active-check{
+  display:flex;align-items:center;gap:7px;color:#555;font-size:12px;margin-top:13px
+}
+#frontendSettingsV315 .fs-dialog-actions{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:16px;padding-top:14px;border-top:1px solid #f0f0f0
+}
+#frontendSettingsV315 .fs-save{
+  height:38px;padding:0 14px;border:1px solid var(--fs-orange-deep);border-radius:9px;
+  background:var(--fs-orange);color:#fff;font:inherit;font-size:12px;font-weight:800;cursor:pointer
+}
+#frontendSettingsV315 .fs-delete{
+  height:36px;padding:0 11px;border:1px solid #efd0d0;border-radius:9px;
+  background:#fff7f7;color:#b75b5b;font:inherit;font-size:11px;font-weight:750;cursor:pointer
+}
+
+
+#frontendSettingsV315 .fs-faq-hint{
+  margin-top:10px;padding:10px 11px;border-radius:10px;
+  background:#fff8ef;border:1px solid #f1dec6;color:#8b693d;
+  font-size:10px;line-height:1.6;display:none
+}
+#frontendSettingsV315 .fs-faq-hint.is-visible{display:block}
+
+@media(max-width:1000px){
+  #frontendSettingsV315 .fs-quick-grid{grid-template-columns:1fr 1fr}
+  #frontendSettingsV315 .fs-quick-card:first-child{grid-column:1/-1}
+  #frontendSettingsV315 .fs-updated{display:none}
+}
+@media(max-width:720px){
+  #frontendSettingsV315 .fs-quick-grid{grid-template-columns:1fr}
+  #frontendSettingsV315 .fs-quick-card:first-child{grid-column:auto}
+  #frontendSettingsV315 .fs-panel-head{align-items:flex-start;flex-direction:column}
+  #frontendSettingsV315 .fs-content-row{grid-template-columns:1fr}
+  #frontendSettingsV315 .fs-row-side{justify-content:flex-end}
+  #frontendSettingsV315 .fs-form-grid{grid-template-columns:1fr}
+  #frontendSettingsV315 .fs-field-title,
+  #frontendSettingsV315 .fs-field-content{grid-column:auto}
+}
+
+#frontendSettingsV315 .fs-terms-panel{
+  background:#fff;border:1px solid var(--fs-line);border-radius:16px;
+  padding:17px;margin-bottom:14px
+}
+#frontendSettingsV315 .fs-terms-preview{
+  border:1px solid #eee;border-radius:12px;background:#fcfcfc;
+  padding:14px 15px;color:#666;font-size:12px;line-height:1.75;
+  white-space:pre-wrap;max-height:220px;overflow:auto
+}
+#frontendSettingsV315 .fs-terms-empty{
+  color:#aaa;text-align:center;padding:24px 12px;
+  border:1px dashed #ddd;border-radius:12px;background:#fcfcfc
+}
+#frontendSettingsV315 .fs-terms-meta{
+  display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:10px
+}
+#frontendSettingsV315 .fs-terms-editor{
+  min-height:420px !important;
+  line-height:1.75 !important;
+  font-family:inherit !important
+}
+#frontendSettingsV315 .fs-terms-help{
+  margin-top:8px;padding:10px 11px;border-radius:10px;
+  background:#fff8ef;border:1px solid #f1ddc3;color:#806b50;
+  font-size:11px;line-height:1.7
+}
+
+</style>
+
+<div id="frontendSettingsV315">
+  <div class="fs-head">
+    <h1><span class="fs-title-icon"><i class="bi bi-megaphone"></i></span>前台設定</h1>
+  </div>
+
+  {% if message %}
+  <div class="fs-alert success"><i class="bi bi-check2-circle"></i><span>{{ message }}</span></div>
+  {% endif %}
+  {% if error %}
+  <div class="fs-alert error"><i class="bi bi-exclamation-circle"></i><span>{{ error }}</span></div>
+  {% endif %}
+
+  <section class="fs-quick-grid">
+    <div class="fs-quick-card">
+      <div class="fs-quick-icon"><i class="bi bi-clock-history"></i></div>
+      <div class="fs-quick-body">
+        <span class="fs-kicker">訂單資料更新時間</span>
+        <span class="fs-value">{{ orders_last_update_time }}</span>
+      </div>
+      <form method="post" action="/frontend-settings/update-order-time">
+        <button type="submit" class="fs-mini-btn">
+          <i class="bi bi-arrow-clockwise"></i>更新
+        </button>
+      </form>
+    </div>
+
+    <div class="fs-quick-card">
+      <div class="fs-quick-icon"><i class="bi bi-currency-exchange"></i></div>
+      <form method="post" action="/frontend-settings/exchange-rate" class="fs-inline-form">
+        <label>
+          <span class="fs-kicker">代購匯率</span>
+          <input type="number" name="exchange_rate" min="0.01" max="20" step="0.01"
+                 value="{{ '%.2f'|format(current_rate) }}" required>
+        </label>
+        <button type="submit" class="fs-mini-btn"><i class="bi bi-floppy"></i>儲存</button>
+      </form>
+    </div>
+
+    <div class="fs-quick-card">
+      <div class="fs-quick-icon"><i class="bi bi-currency-yen"></i></div>
+      <form method="post" action="/frontend-settings/payment-exchange-rate" class="fs-inline-form">
+        <label>
+          <span class="fs-kicker">代付匯率</span>
+          <input type="number" name="payment_exchange_rate" min="0.01" max="20" step="0.01"
+                 value="{{ '%.2f'|format(payment_rate) }}" required>
+        </label>
+        <button type="submit" class="fs-mini-btn"><i class="bi bi-floppy"></i>儲存</button>
+      </form>
+    </div>
+    <div class="fs-quick-card fs-shipping-rates">
+      <div class="fs-quick-icon"><i class="bi bi-truck"></i></div>
+      <form method="post" action="/frontend-settings/shipping-rates" class="fs-inline-form">
+        <label>
+          <span class="fs-kicker">代購國際運費（NT$/kg）</span>
+          <input type="number" name="purchase_shipping_rate" min="0.01" max="100000" step="0.01"
+                 value="{{ '%.2f'|format(purchase_shipping_rate) }}" required>
+        </label>
+        <label>
+          <span class="fs-kicker">集運國際運費（NT$/kg）</span>
+          <input type="number" name="forwarding_shipping_rate" min="0.01" max="100000" step="0.01"
+                 value="{{ '%.2f'|format(forwarding_shipping_rate) }}" required>
+        </label>
+        <button type="submit" class="fs-mini-btn"><i class="bi bi-floppy"></i>儲存</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="fs-panel">
+    <div class="fs-panel-head">
+      <div class="fs-panel-title">
+        <span class="fs-section-icon"><i class="bi bi-layout-text-window-reverse"></i></span>
+        <div>
+          <h2>前台內容管理</h2>
+          <p>公告、優惠活動與 FAQ 在這裡管理；交易須知使用下方的整篇編輯器。</p>
+        </div>
+      </div>
+
+      <button type="button" class="fs-primary-btn" onclick="fsOpenDialog('fsAddContentDialog')">
+        <i class="bi bi-plus-lg"></i>新增內容
+      </button>
+    </div>
+
+    <div class="fs-tabs" id="fsContentTabs">
+      <button type="button" class="fs-tab active" data-filter="all">全部<span class="fs-count" data-count="all">0</span></button>
+      <button type="button" class="fs-tab" data-filter="announcement">重要公告<span class="fs-count" data-count="announcement">0</span></button>
+      <button type="button" class="fs-tab" data-filter="promotion">優惠活動<span class="fs-count" data-count="promotion">0</span></button>
+      <button type="button" class="fs-tab" data-filter="faq"><i class="bi bi-question-circle"></i> FAQ<span class="fs-count" data-count="faq">0</span></button>
+    </div>
+
+    {% if contents %}
+    <div class="fs-content-list" id="fsContentList">
+      {% for item in contents %}
+      <article class="fs-content-row {% if not item.is_active_bool %}is-inactive{% endif %}"
+               data-content-type="{{ item.content_type }}">
+        <div>
+          <div class="fs-meta">
+            <span class="fs-chip type">{{ item.type_label }}</span>
+            {% if item.is_active_bool %}
+              <span class="fs-chip on">顯示中</span>
+            {% else %}
+              <span class="fs-chip off">已隱藏</span>
+            {% endif %}
+            {% if item.tag_label %}<span class="fs-chip tag">{{ item.tag_label }}</span>{% endif %}
+          </div>
+          <h3>{{ item.title }}</h3>
+          {% if item.description %}
+            <p>{{ item.description }}</p>
+          {% else %}
+            <p>尚未填寫內容</p>
+          {% endif %}
+        </div>
+
+        <div class="fs-row-side">
+          <span class="fs-updated">排序 {{ item.sort_order }} · {{ item.updated_at }}</span>
+          <button type="button" class="fs-edit-btn"
+                  onclick="fsOpenDialog('fsEditContent{{ item.content_id }}')">
+            <i class="bi bi-pencil"></i> 編輯
+          </button>
+        </div>
+      </article>
+
+      <dialog class="fs-dialog" id="fsEditContent{{ item.content_id }}">
+        <div class="fs-dialog-head">
+          <strong>編輯前台內容 #{{ item.content_id }}</strong>
+          <button type="button" class="fs-close" onclick="fsCloseDialog('fsEditContent{{ item.content_id }}')">×</button>
+        </div>
+        <div class="fs-dialog-body">
+          <form method="post" action="/frontend-settings/contents/{{ item.content_id }}/save">
+            <div class="fs-form-grid">
+              <div class="fs-field">
+                <label>類型</label>
+                <select name="content_type" class="fs-content-type-select">
+                  <option value="announcement" {% if item.content_type == 'announcement' %}selected{% endif %}>重要公告</option>
+                  <option value="promotion" {% if item.content_type == 'promotion' %}selected{% endif %}>優惠活動</option>
+                  <option value="faq" {% if item.content_type == 'faq' %}selected{% endif %}>FAQ</option>
+                </select>
+              </div>
+              <div class="fs-field">
+                <label>標籤</label>
+                <input type="text" name="tag_label" maxlength="50" value="{{ item.tag_label or '' }}">
+              </div>
+              <div class="fs-field fs-field-title">
+                <label class="fs-title-label">標題</label>
+                <input type="text" name="title" class="fs-title-input" maxlength="255" value="{{ item.title }}" required>
+              </div>
+              <div class="fs-field">
+                <label>排序</label>
+                <input type="number" name="sort_order" min="0" max="9999" value="{{ item.sort_order }}" step="1">
+              </div>
+              <div class="fs-field fs-field-content">
+                <label class="fs-content-label">內容</label>
+                <textarea name="description" class="fs-content-input" maxlength="2000" rows="5">{{ item.description or '' }}</textarea>
+                <div class="fs-faq-hint">FAQ 模式：上方「問題」會出現在前台問題清單；這裡的「答案」只有客人點選問題後才會顯示。</div>
+              </div>
+            </div>
+
+            <label class="fs-active-check">
+              <input type="checkbox" name="is_active" value="1" {% if item.is_active_bool %}checked{% endif %}>
+              <span>前台顯示</span>
+            </label>
+
+            <div class="fs-dialog-actions">
+              <span></span>
+              <button type="submit" class="fs-save"><i class="bi bi-floppy"></i> 儲存變更</button>
+            </div>
+          </form>
+
+          <form method="post" action="/frontend-settings/contents/{{ item.content_id }}/delete"
+                onsubmit="return confirm('確定要刪除前台內容 #{{ item.content_id }} 嗎？');"
+                style="margin-top:-54px;width:max-content;">
+            <button type="submit" class="fs-delete"><i class="bi bi-trash3"></i> 刪除</button>
+          </form>
+        </div>
+      </dialog>
+      {% endfor %}
+    </div>
+    <div class="fs-filter-empty" id="fsFilterEmpty">這個分類目前還沒有內容。</div>
+    {% else %}
+    <div class="fs-filter-empty" style="display:block">目前沒有前台內容，按右上角「新增內容」開始建立。</div>
+    {% endif %}
+  </section>
+
+  <dialog class="fs-dialog" id="fsAddContentDialog">
+    <div class="fs-dialog-head">
+      <strong>新增前台內容</strong>
+      <button type="button" class="fs-close" onclick="fsCloseDialog('fsAddContentDialog')">×</button>
+    </div>
+    <div class="fs-dialog-body">
+      <form method="post" action="/frontend-settings/contents/add">
+        <div class="fs-form-grid">
+          <div class="fs-field">
+            <label>類型</label>
+            <select name="content_type" class="fs-content-type-select">
+              <option value="announcement">重要公告</option>
+              <option value="promotion">優惠活動</option>
+              <option value="faq">FAQ</option>
+            </select>
+          </div>
+          <div class="fs-field">
+            <label>標籤</label>
+            <input type="text" name="tag_label" maxlength="50" placeholder="可留空">
+          </div>
+          <div class="fs-field fs-field-title">
+            <label>標題</label>
+            <input type="text" name="title" maxlength="255" required>
+          </div>
+          <div class="fs-field">
+            <label>排序</label>
+            <input type="number" name="sort_order" min="0" max="9999" value="0" step="1">
+          </div>
+          <div class="fs-field fs-field-content">
+            <label>內容</label>
+            <textarea name="description" maxlength="2000" rows="5"
+                      placeholder="FAQ：標題填問題，內容填答案；交易須知：標題填條款名稱，內容填說明。"></textarea>
+          </div>
+        </div>
+
+        <div class="fs-dialog-actions">
+          <span></span>
+          <button type="submit" class="fs-save"><i class="bi bi-plus-lg"></i> 新增</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+<script>
+(function(){
+  window.fsOpenDialog = function(id){
+    const dialog = document.getElementById(id);
+    if (dialog && typeof dialog.showModal === "function") dialog.showModal();
+  };
+
+  window.fsCloseDialog = function(id){
+    const dialog = document.getElementById(id);
+    if (dialog) dialog.close();
+  };
+
+
+  function updateContentFormLabels(select){
+    const form = select.closest("form");
+    if (!form) return;
+
+    const titleLabel = form.querySelector(".fs-title-label");
+    const contentLabel = form.querySelector(".fs-content-label");
+    const titleInput = form.querySelector(".fs-title-input");
+    const contentInput = form.querySelector(".fs-content-input");
+    const faqHint = form.querySelector(".fs-faq-hint");
+    const type = select.value;
+
+    if (type === "faq") {
+      if (titleLabel) titleLabel.textContent = "問題";
+      if (contentLabel) contentLabel.textContent = "答案";
+      if (titleInput) titleInput.placeholder = "例如：代購商品多久會到貨？";
+      if (contentInput) contentInput.placeholder = "輸入客人點選問題後要看到的答案";
+      if (faqHint) faqHint.classList.add("is-visible");
+    } else {
+      if (titleLabel) titleLabel.textContent = "標題";
+      if (contentLabel) contentLabel.textContent = "內容";
+      if (titleInput) titleInput.placeholder = "";
+      if (contentInput) contentInput.placeholder = "請輸入內容";
+      if (faqHint) faqHint.classList.remove("is-visible");
+    }
+  }
+
+  document.querySelectorAll("#frontendSettingsV315 .fs-content-type-select").forEach(select => {
+    updateContentFormLabels(select);
+    select.addEventListener("change", () => updateContentFormLabels(select));
+  });
+
+  const rows = Array.from(document.querySelectorAll("#fsContentList .fs-content-row"));
+  const tabs = Array.from(document.querySelectorAll("#fsContentTabs .fs-tab"));
+  const empty = document.getElementById("fsFilterEmpty");
+
+  const counts = {all: rows.length, announcement:0, promotion:0, faq:0};
+  rows.forEach(row => {
+    const type = row.dataset.contentType;
+    if (Object.prototype.hasOwnProperty.call(counts, type)) counts[type]++;
+  });
+
+  document.querySelectorAll("#fsContentTabs [data-count]").forEach(el => {
+    const key = el.dataset.count;
+    el.textContent = counts[key] ?? 0;
+  });
+
+  function applyFilter(filter){
+    let visible = 0;
+    rows.forEach(row => {
+      const show = filter === "all" || row.dataset.contentType === filter;
+      row.style.display = show ? "" : "none";
+      if (show) visible++;
+    });
+    if (empty) empty.style.display = visible ? "none" : "block";
+  }
+
+  tabs.forEach(tab => {
+    tab.addEventListener("click", () => {
+      tabs.forEach(t => t.classList.remove("active"));
+      tab.classList.add("active");
+      applyFilter(tab.dataset.filter);
+    });
+  });
+
+  document.querySelectorAll("#frontendSettingsV315 dialog.fs-dialog").forEach(dialog => {
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog) dialog.close();
+    });
+  });
+})();
+</script>
+
+
+
+  <section class="fs-terms-panel">
+    <div class="fs-panel-head">
+      <div class="fs-panel-title">
+        <span class="fs-section-icon"><i class="bi bi-file-earmark-text"></i></span>
+        <div>
+          <h2>交易須知</h2>
+          <p>交易須知只維護一份完整文件，不需要像 FAQ 一樣逐筆新增。</p>
+        </div>
+      </div>
+
+      <button type="button" class="fs-primary-btn" onclick="fsOpenDialog('fsTermsDialog')">
+        <i class="bi bi-pencil"></i>
+        {% if terms_document %}編輯交易須知{% else %}建立交易須知{% endif %}
+      </button>
+    </div>
+
+    {% if terms_document %}
+      <div class="fs-terms-meta">
+        {% if terms_document.is_active_bool %}
+          <span class="fs-chip on">前台顯示中</span>
+        {% else %}
+          <span class="fs-chip off">前台已隱藏</span>
+        {% endif %}
+        <span class="fs-chip">最後更新 {{ terms_document.updated_at }}</span>
+      </div>
+
+      <div class="fs-terms-preview">{{ terms_document.description or '尚未填寫內容' }}</div>
+    {% else %}
+      <div class="fs-terms-empty">
+        尚未建立交易須知。按右上角「建立交易須知」即可一次貼上整篇內容。
+      </div>
+    {% endif %}
+  </section>
+
+  <dialog class="fs-dialog" id="fsTermsDialog">
+    <div class="fs-dialog-head">
+      <strong>編輯交易須知</strong>
+      <button type="button" class="fs-close" onclick="fsCloseDialog('fsTermsDialog')">×</button>
+    </div>
+
+    <div class="fs-dialog-body">
+      <form method="post" action="/frontend-settings/terms/save">
+        <div class="fs-field">
+          <label>交易須知全文</label>
+          <textarea
+            name="description"
+            class="fs-terms-editor"
+            maxlength="20000"
+            required
+            placeholder="例如：
+
+歡迎使用橘貓代購 🐱
+
+為保障雙方權益，下單前請務必詳閱以下交易須知。
+
+01｜付款規範
+• 貨到付款僅限 NT$500 以下商品。
+• 訂製、預售商品不提供貨到付款。
+
+02｜提確及補郵商品
+• 提確後款項將支付給賣家，請自行評估交易風險。"
+          >{{ terms_document.description if terms_document else '' }}</textarea>
+        </div>
+
+        <div class="fs-terms-help">
+          前台會自動排版：像「01｜付款規範」這種行會顯示成段落標題；
+          以「•」開頭的行會顯示成條列。空白行會保留段落間距。
+        </div>
+
+        <label class="fs-active-check">
+          <input type="checkbox" name="is_active" value="1"
+                 {% if not terms_document or terms_document.is_active_bool %}checked{% endif %}>
+          <span>前台顯示</span>
+        </label>
+
+        <div class="fs-dialog-actions">
+          <span></span>
+          <button type="submit" class="fs-save">
+            <i class="bi bi-floppy"></i> 儲存交易須知
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+
+<section class="frontend-card frontend-batch-section">
+  <div class="frontend-section-head">
+    <div>
+      <h2><span class="section-title-icon"><i class="bi bi-water"></i></span>近期運回船班</h2>
+      <p>可一次新增多個賣貨便船班，也可勾選多筆批次調整顯示、排序或刪除。</p>
+    </div>
+  </div>
+
+  <form method="post" action="/frontend-settings/batches/bulk-add" class="frontend-batch-add shipping-bulk-add">
+    <div class="frontend-field" style="grid-column:1/-1;">
+      <label>一次新增多個船班日期</label>
+      <div id="shippingDateRows" class="shipping-date-rows">
+        <div class="shipping-date-row">
+          <input type="date" name="ship_dates" class="shipping-date-input" required>
+          <div class="shipping-batch-preview" data-preview>選擇日期後自動產生</div>
+          <button type="button" class="shipping-row-remove" title="移除">×</button>
+        </div>
+      </div>
+
+      <button type="button" id="addShippingDateRow" class="shipping-add-row">
+        <i class="bi bi-plus-lg"></i> 再加一個日期
+      </button>
+    </div>
+
+    <div class="frontend-field frontend-sort-field">
+      <label>起始排序</label>
+      <input type="number" name="sort_order" min="0" max="9999" value="0" step="1">
+    </div>
+
+    <div class="frontend-add-action">
+      <button type="submit" class="frontend-primary">
+        <i class="bi bi-plus-lg"></i><span>批次新增船班</span>
+      </button>
+    </div>
+  </form>
+
+  {% if batches %}
+  <form method="post" action="/frontend-settings/batches/bulk-update" id="shippingBulkForm">
+    <div class="shipping-bulk-toolbar">
+      <label class="shipping-select-all">
+        <input type="checkbox" id="shippingSelectAll">
+        <span>全選</span>
+      </label>
+
+      <select name="bulk_action" id="shippingBulkAction" required>
+        <option value="">批次操作</option>
+        <option value="activate">設為顯示</option>
+        <option value="deactivate">設為隱藏</option>
+        <option value="set_sort">重新設定排序</option>
+        <option value="delete">刪除</option>
+      </select>
+
+      <input
+        type="number"
+        name="bulk_sort_order"
+        id="shippingBulkSort"
+        min="0"
+        max="9999"
+        step="1"
+        placeholder="起始排序"
+        disabled
+      >
+
+      <button type="submit" class="frontend-save-btn">
+        <i class="bi bi-check2"></i>
+        <span>套用到勾選船班</span>
+      </button>
+    </div>
+
+    <div class="frontend-batch-list">
+      {% for batch in batches %}
+      <article class="frontend-batch-item {% if not batch.is_active_bool %}inactive{% endif %}">
+        <div class="frontend-batch-meta">
+          <label class="shipping-batch-check">
+            <input
+              type="checkbox"
+              name="selected_batch_ids"
+              value="{{ batch.batch_id }}"
+              class="shipping-row-check"
+            >
+          </label>
+
+          <span class="frontend-batch-id">#{{ batch.batch_id }}</span>
+          <span class="frontend-batch-type">賣貨便</span>
+
+          {% if batch.is_active_bool %}
+            <span class="frontend-status active">顯示中</span>
+          {% else %}
+            <span class="frontend-status hidden">已隱藏</span>
+          {% endif %}
+
+          <span class="frontend-batch-updated">更新：{{ batch.updated_at }}</span>
+        </div>
+
+        <div class="shipping-batch-summary">
+          <div>
+            <span class="shipping-summary-label">船班日期</span>
+            <strong>{{ batch.ship_date_input or '尚未設定' }}</strong>
+          </div>
+
+          <div>
+            <span class="shipping-summary-label">前台顯示</span>
+            <strong>{{ batch.batch_text }}</strong>
+          </div>
+
+          <div>
+            <span class="shipping-summary-label">排序</span>
+            <strong>{{ batch.sort_order }}</strong>
+          </div>
+
+          <button
+            type="button"
+            class="frontend-save-btn shipping-edit-toggle"
+            data-target="shippingEdit{{ batch.batch_id }}"
+          >
+            <i class="bi bi-pencil"></i>
+            <span>編輯</span>
+          </button>
+        </div>
+
+        <div id="shippingEdit{{ batch.batch_id }}" class="shipping-inline-edit" hidden>
+          <div class="frontend-field">
+            <label>船班日期</label>
+            <input
+              type="date"
+              class="shipping-date-input"
+              data-edit-date
+              value="{{ batch.ship_date_input }}"
+            >
+          </div>
+
+          <div class="frontend-field frontend-batch-text-field">
+            <label>前台顯示預覽</label>
+            <div class="shipping-batch-preview" data-preview>{{ batch.batch_text }}</div>
+          </div>
+
+          <div class="frontend-field frontend-sort-field">
+            <label>排序</label>
+            <input
+              type="number"
+              data-edit-sort
+              min="0"
+              max="9999"
+              step="1"
+              value="{{ batch.sort_order }}"
+            >
+          </div>
+
+          <label class="frontend-active-check">
+            <input
+              type="checkbox"
+              data-edit-active
+              {% if batch.is_active_bool %}checked{% endif %}
+            >
+            <span>前台顯示</span>
+          </label>
+
+          <button
+            type="button"
+            class="frontend-save-btn shipping-save-single"
+            data-batch-id="{{ batch.batch_id }}"
+          >
+            <i class="bi bi-floppy"></i>
+            <span>儲存這筆</span>
+          </button>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </form>
+  {% else %}
+  <div class="empty-state">目前沒有任何船班設定。</div>
+  {% endif %}
+</section>
+
+<style>
+.shipping-date-rows{display:grid;gap:8px}
+.shipping-date-row{
+  display:grid;grid-template-columns:180px minmax(260px,1fr) 34px;
+  gap:8px;align-items:center
+}
+.shipping-batch-preview{
+  min-height:40px;border:1px solid #e4e4e4;border-radius:9px;
+  background:#fff;padding:0 12px;display:flex;align-items:center;
+  color:#555;font-size:13px;line-height:1.5
+}
+.shipping-row-remove,
+.shipping-add-row{
+  border:1px solid #e4e4e4;background:#fff;border-radius:8px;
+  min-height:34px;cursor:pointer
+}
+.shipping-add-row{
+  margin-top:8px;padding:0 10px;color:#9d620f;font-size:12px
+}
+.shipping-row-remove{font-size:18px;color:#999}
+.shipping-bulk-toolbar{
+  display:grid;grid-template-columns:auto 160px 140px auto;
+  gap:8px;align-items:center;margin:12px 0
+}
+.shipping-select-all,
+.shipping-batch-check{
+  display:flex;align-items:center;gap:6px
+}
+.shipping-batch-summary{
+  display:grid;grid-template-columns:160px minmax(0,1fr) 80px auto;
+  gap:12px;align-items:center
+}
+.shipping-summary-label{
+  display:block;color:#999;font-size:10px;margin-bottom:4px
+}
+.shipping-inline-edit{
+  margin-top:10px;padding-top:10px;border-top:1px solid #eee;
+  display:grid;grid-template-columns:180px minmax(260px,1fr) 100px auto auto;
+  gap:8px;align-items:end
+}
+.shipping-inline-edit[hidden]{display:none}
+.shipping-date-input{cursor:pointer}
+
+@media(max-width:900px){
+  .shipping-date-row,
+  .shipping-batch-summary,
+  .shipping-inline-edit,
+  .shipping-bulk-toolbar{
+    grid-template-columns:1fr
+  }
+}
+</style>
+
+<script>
+(function(){
+  function md(date){
+    return `${date.getMonth()+1}/${date.getDate()}`;
+  }
+
+  function parseDate(value){
+    if (!value) return null;
+    const parts = value.split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+    return new Date(parts[0], parts[1]-1, parts[2]);
+  }
+
+  function previewText(value){
+    const ship = parseDate(value);
+    if (!ship) return "選擇日期後自動產生";
+
+    const start = new Date(ship);
+    const end = new Date(ship);
+    start.setDate(start.getDate() + 6);
+    end.setDate(end.getDate() + 8);
+
+    return `${md(ship)} 海快船班｜預計 ${md(start)}～${md(end)} 到超商`;
+  }
+
+  function bindDateInput(input){
+    const row = input.closest(".shipping-date-row, .shipping-inline-edit");
+    const preview = row?.querySelector("[data-preview]");
+
+    const update = () => {
+      if (preview) preview.textContent = previewText(input.value);
+    };
+
+    input.addEventListener("input", update);
+    input.addEventListener("change", update);
+
+    if (input.value) update();
+  }
+
+  document.querySelectorAll(".shipping-date-input").forEach(bindDateInput);
+
+  const rows = document.getElementById("shippingDateRows");
+  const addRow = document.getElementById("addShippingDateRow");
+
+  if (rows && addRow) {
+    addRow.addEventListener("click", () => {
+      const wrap = document.createElement("div");
+      wrap.className = "shipping-date-row";
+      wrap.innerHTML = `
+        <input type="date" name="ship_dates" class="shipping-date-input" required>
+        <div class="shipping-batch-preview" data-preview>選擇日期後自動產生</div>
+        <button type="button" class="shipping-row-remove" title="移除">×</button>
+      `;
+
+      rows.appendChild(wrap);
+      bindDateInput(wrap.querySelector(".shipping-date-input"));
+    });
+
+    rows.addEventListener("click", event => {
+      const btn = event.target.closest(".shipping-row-remove");
+      if (!btn) return;
+
+      const allRows = rows.querySelectorAll(".shipping-date-row");
+
+      if (allRows.length <= 1) {
+        const input = btn.closest(".shipping-date-row")?.querySelector("input");
+        if (input) input.value = "";
+        const preview = btn.closest(".shipping-date-row")?.querySelector("[data-preview]");
+        if (preview) preview.textContent = "選擇日期後自動產生";
+        return;
+      }
+
+      btn.closest(".shipping-date-row")?.remove();
+    });
+  }
+
+  const selectAll = document.getElementById("shippingSelectAll");
+
+  if (selectAll) {
+    selectAll.addEventListener("change", () => {
+      document.querySelectorAll(".shipping-row-check").forEach(box => {
+        box.checked = selectAll.checked;
+      });
+    });
+  }
+
+  const action = document.getElementById("shippingBulkAction");
+  const sort = document.getElementById("shippingBulkSort");
+
+  if (action && sort) {
+    action.addEventListener("change", () => {
+      const enabled = action.value === "set_sort";
+      sort.disabled = !enabled;
+      sort.required = enabled;
+    });
+  }
+
+  document.querySelectorAll(".shipping-edit-toggle").forEach(button => {
+    button.addEventListener("click", () => {
+      const target = document.getElementById(button.dataset.target);
+      if (!target) return;
+      target.hidden = !target.hidden;
+    });
+  });
+
+  document.querySelectorAll(".shipping-save-single").forEach(button => {
+    button.addEventListener("click", async () => {
+      const editor = button.closest(".shipping-inline-edit");
+      const shipDate = editor.querySelector("[data-edit-date]").value;
+      const sortOrder = editor.querySelector("[data-edit-sort]").value;
+      const isActive = editor.querySelector("[data-edit-active]").checked;
+
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = `/frontend-settings/batches/${button.dataset.batchId}/save`;
+
+      const fields = {
+        ship_date: shipDate,
+        sort_order: sortOrder,
+        is_active: isActive ? "1" : ""
+      };
+
+      Object.entries(fields).forEach(([name, value]) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+      });
+
+      document.body.appendChild(form);
+      form.submit();
+    });
+  });
+})();
+</script>
+
+<style>
+.shipping-batch-preview{
+  min-height:44px;border:1px solid #e4e4e4;border-radius:9px;
+  background:#fff;padding:0 12px;display:flex;align-items:center;
+  color:#555;font-size:13px;line-height:1.5
+}
+.shipping-legacy-note{
+  color:#b4782c;font-size:10px;line-height:1.4
+}
+.shipping-date-input{cursor:pointer}
+</style>
+
+<script>
+(function(){
+  function md(date){
+    return `${date.getMonth()+1}/${date.getDate()}`;
+  }
+
+  function parseDate(value){
+    if (!value) return null;
+    const parts = value.split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+    return new Date(parts[0], parts[1]-1, parts[2]);
+  }
+
+  function previewText(value){
+    const ship = parseDate(value);
+    if (!ship) return "選擇日期後自動產生";
+
+    const start = new Date(ship);
+    const end = new Date(ship);
+    start.setDate(start.getDate() + 6);
+    end.setDate(end.getDate() + 8);
+
+    return `${md(ship)} 海快船班｜預計 ${md(start)}～${md(end)} 到超商`;
+  }
+
+  document.querySelectorAll(".shipping-date-input").forEach(input => {
+    const form = input.closest("form");
+    const preview = form?.querySelector("[data-preview]");
+
+    const update = () => {
+      if (preview) preview.textContent = previewText(input.value);
+    };
+
+    input.addEventListener("input", update);
+    input.addEventListener("change", update);
+
+    if (input.value) update();
+  });
+})();
+</script>
+
+</div>
+{% endblock %}
