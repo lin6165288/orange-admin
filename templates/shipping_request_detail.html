@@ -16,6 +16,30 @@
     <div><span>預估運費</span><strong>NT$ {{ '%.0f'|format(request_row.estimated_fee_num) }}</strong></div>
   </div>
 
+  <div class="return-detail-card" style="margin:12px 0;padding:14px;background:#fff">
+    <strong>收件資訊</strong>
+    {% if request_row.recipient_error %}
+      <p style="color:#b84b39">{{ request_row.recipient_error }}</p>
+    {% elif request_row.recipient %}
+      {% set r = request_row.recipient %}
+      <div class="return-detail-summary" style="margin-top:10px">
+        <div><span>收件人姓名</span><strong>{{ r.name }}</strong></div>
+        <div><span>收件人手機</span><strong>{{ r.phone }}</strong></div>
+        {% if request_row.delivery_method == '宅配' %}
+          <div><span>身分證／居留證字號</span><strong>{{ r.id_number }}</strong></div>
+          <div style="grid-column:1/-1"><span>收件地址</span><strong>{{ r.address }}</strong></div>
+        {% else %}
+          <div><span>7-ELEVEN 門市店號</span><strong>{{ r.store_code }}</strong></div>
+          <div><span>門市名稱</span><strong>{{ r.store_name or '手動輸入店號' }}</strong></div>
+          {% if r.store_address %}<div style="grid-column:1/-1"><span>門市地址</span><strong>{{ r.store_address }}</strong></div>{% endif %}
+          {% if r.store_manual %}<div style="grid-column:1/-1"><span>手動輸入店號，請依官方門市查詢確認。</span></div>{% endif %}
+        {% endif %}
+      </div>
+    {% else %}
+      <p style="color:#999">此為舊版申請，未填寫收件資訊。</p>
+    {% endif %}
+  </div>
+
   <div class="return-items-wrap profit-table-wrap">
     <table class="profit-table return-items-table">
       <thead>
