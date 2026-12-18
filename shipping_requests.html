@@ -70,6 +70,38 @@
   </div>
 </div>
 
+<section class="search-card" id="shopReturnExportPanel" style="display:block;margin-bottom:24px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+    <div style="flex:1;min-width:220px;">
+      <div style="font-weight:700;font-size:17px;color:#282828;">
+        <i class="bi bi-file-earmark-excel" style="color:#b6751b;margin-right:6px;"></i>賣貨便訂單匯出
+      </div>
+      <p style="margin:7px 0 0;color:#666;font-size:14px;">
+        本頁可選 {{ shop_export_count|default(0) }} 筆；僅限已有收件資料且未取消的賣貨便申請。
+      </p>
+      {% if not shop_export_count %}
+        <p style="margin:5px 0 0;color:#9a631b;font-size:13px;">目前沒有可匯出申請。舊版申請未收集收件資料，請先確認新版前台送出的申請。</p>
+      {% endif %}
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <button type="button" id="returnSelectShop"
+        {% if not shop_export_count %}disabled{% endif %}
+        style="display:inline-flex;align-items:center;gap:6px;padding:11px 16px;border:1px solid #edc68e;border-radius:10px;background:#fff9ef;color:#9a610d;font:inherit;font-weight:600;cursor:pointer;">
+        <i class="bi bi-check2-square"></i>全選賣貨便
+      </button>
+      <button type="submit" id="returnExportShop" form="returnRequestBatchForm"
+        formaction="/shipping/requests/export-preview"
+        {% if not shop_export_count %}disabled{% endif %}
+        style="display:inline-flex;align-items:center;gap:6px;padding:11px 16px;border:1px solid #ed9d37;border-radius:10px;background:#f5a23c;color:#fff;font:inherit;font-weight:700;cursor:pointer;">
+        <i class="bi bi-download"></i>匯出賣貨便訂單
+      </button>
+    </div>
+  </div>
+</section>
+<style>
+  #shopReturnExportPanel button:disabled { opacity:.48; cursor:not-allowed !important; }
+</style>
+
 <div class="search-card">
   <div class="return-detail-head" style="margin-bottom:6px;">
     <div>
@@ -80,12 +112,11 @@
     </div>
   </div>
 
-  {% if requests %}
   <form method="post" action="/shipping/requests/apply" id="returnRequestBatchForm">
     <input type="hidden" name="status_filter" value="{{ status }}">
     <input type="hidden" name="customer_filter" value="{{ customer }}">
 
-    {% if status != 'cancelled' %}
+    {% if requests and status != 'cancelled' %}
     <div class="return-request-toolbar">
       <label class="return-select-all">
         <input type="checkbox" id="returnSelectAll">
@@ -93,12 +124,6 @@
       </label>
 
       <div class="return-request-actions">
-        <button type="button" class="frontend-primary" style="background:#fff9ef;color:#a4610a;border:1px solid #edc68e" id="returnSelectShop">
-          <i class="bi bi-check2-square"></i><span>全選賣貨便</span>
-        </button>
-        <button type="submit" formaction="/shipping/requests/export-preview" class="frontend-primary" style="background:#fff9ef;color:#a4610a;border:1px solid #edc68e">
-          <i class="bi bi-download"></i><span>匯出賣貨便訂單</span>
-        </button>
         {% if status == 'pending' %}
         <button type="submit" name="action" value="processed" class="frontend-primary">
           <i class="bi bi-check2-circle"></i><span>標記已處理</span>
@@ -112,11 +137,12 @@
     </div>
     {% endif %}
 
+    {% if requests %}
     <div class="profit-table-wrap">
       <table class="profit-table return-request-table">
         <thead>
           <tr>
-            <th style="width:46px;">取</th>
+            <th style="width:56px;">勾選</th>
             <th>申請</th>
             <th>客戶</th>
             <th>船班</th>
@@ -169,10 +195,10 @@
         </tbody>
       </table>
     </div>
+    {% else %}
+      <div class="empty-state">目前沒有符合條件的前台運回申請。</div>
+    {% endif %}
   </form>
-  {% else %}
-  <div class="empty-state">目前沒有符合條件的前台運回申請。</div>
-  {% endif %}
 </div>
 
 <script>
@@ -180,14 +206,14 @@
   const form = document.getElementById("returnRequestBatchForm");
   if (!form) return;
   const selectAll = document.getElementById("returnSelectAll");
-  if (!selectAll) return;
   const boxes = () => Array.from(form.querySelectorAll(".return-row-checkbox"));
   function update() {
     const items = boxes();
+    if (!selectAll) return;
     selectAll.checked = items.length > 0 && items.every(item => item.checked);
     selectAll.indeterminate = items.some(item => item.checked) && !selectAll.checked;
   }
-  selectAll.addEventListener("change", () => { boxes().forEach(box => box.checked = selectAll.checked); update(); });
+  selectAll?.addEventListener("change", () => { boxes().forEach(box => box.checked = selectAll.checked); update(); });
   document.getElementById("returnSelectShop")?.addEventListener("click", () => {
     boxes().forEach(box => box.checked = box.dataset.shopExport === "1"); update();
   });

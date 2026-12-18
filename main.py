@@ -4214,6 +4214,12 @@ def return_request_context(status="pending", customer="", message="", error=""):
         "status": status if status in ("pending", "processed", "cancelled", "all") else "pending",
         "customer": str(customer or "").strip()[:80],
         "requests": rows,
+        "shop_export_count": sum(
+            1 for row in rows
+            if row.get("delivery_method") == "賣貨便"
+            and row.get("status") in ("pending", "processed")
+            and row.get("has_recipient")
+        ),
         "total_count": sum(int(row.get("total_count") or 0) for row in rows),
         "total_weight": sum(float(row.get("total_weight") or 0) for row in rows),
         "total_fee": sum(float(row.get("estimated_fee") or 0) for row in rows),
@@ -4298,7 +4304,10 @@ def shipping_requests_page(
     admin: str = Depends(verify_admin),
 ):
     context = return_request_context(status, customer, message=message)
-    return templates.TemplateResponse(request=request, name="shipping_requests.html", context=context)
+    return templates.TemplateResponse(
+        request=request, name="shipping_requests.html", context=context,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/shipping/requests/{request_id}/detail")
