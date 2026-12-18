@@ -3528,6 +3528,69 @@ def shipping_fee_breakdown(rows):
     return groups
 
 
+def return_batch_short_label(value):
+    """只顯示申請當時的船班日期，不引用即將過期或已刪除的船班設定。"""
+    first = re.split(r"[｜|]", str(value or "").strip(), maxsplit=1)[0].strip()
+    # 既有格式：12/20 海快船班；亦接受完整日期、單純 M/D。
+    match = re.match(r"^(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})(?!\d)", first)
+    if match:
+        try:
+            day = datetime(int(match.group(1) or 2000), int(match.group(2)), int(match.group(3)))
+            return f"{day.month}/{day.day} 船班"
+        except ValueError:
+            pass
+    return "未選日期"
+
+
+def shipping_processed_requests_for_rows(rows):
+    """讀取本頁訂單最近一次已確認的前台申請，包含歷史申請。
+    不改寫 orders.remarks，不將待處理、已取消或別人的紀錄當成已確認。
+    """
+    names = {
+        int(row["order_id"]): str(row.get("customer_name") or "").strip().casefold()
+        for row in rows
+    }
+    if not names:
+        return {}
+    ids = sorted(names)
+    placeholders = ",".join(["%s"] * len(ids))
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT i.order_id, r.customer_name, r.request_id,
+                       r.selected_shipping_batch, r.delivery_method
+                FROM customer_return_request_items i
+                JOIN customer_return_requests r ON r.request_id = i.request_id
+                WHERE i.order_id IN ({placeholders})
+                  AND r.status = 'processed'
+                ORDER BY r.updated_at DESC, r.request_id DESC
+                """,
+                ids,
+            )
+            records = cursor.fetchall()
+    except pymysql.err.ProgrammingError as exc:
+        # 舊資料庫尚未建立申請表時，仍可使用原本的出貨管理。
+        if exc.args and exc.args[0] == 1146:
+            return {}
+        raise
+    finally:
+        conn.close()
+    result = {}
+    for record in records:
+        order_id = int(record["order_id"])
+        if order_id in result or names.get(order_id) != str(record.get("customer_name") or "").strip().casefold():
+            continue
+        batch = return_batch_short_label(record.get("selected_shipping_batch"))
+        method = str(record.get("delivery_method") or "").strip() or "未指定方式"
+        result[order_id] = {
+            "request_id": record["request_id"],
+            "label": f"{method} {batch}",
+        }
+    return result
+
+
 def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="", message="", error=""):
     mode = mode if mode in ("ready", "customer") else "ready"
     customer = str(customer or "").strip()[:50]
@@ -3538,8 +3601,9 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
     rows = [row for row in rows if not row.get("is_returned")]
     total_weight = sum((max(Decimal("0"), Decimal(str(row.get("weight_kg") or 0))) for row in rows), Decimal("0"))
     groups = shipping_fee_breakdown(rows)
-    # 備註標記統計與本頁統整表共用同一批訂單，不另查資料庫。
+    # 備註標記與統整表共用同一批訂單；前台申請另外一次批次查詢。
     groups_by_name = {g["name"]: g for g in groups}
+    processed_requests = shipping_processed_requests_for_rows(rows)
     for g in groups:
         # 統整表的未運回件數只計入已記錄正重量的訂單。
         # 原 count 仍保留全部訂單，供備註標記及原有流程使用。
@@ -3547,6 +3611,8 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
         g["delayed_count"] = 0
         g["notified_count"] = 0
         g["home_delivery_count"] = 0
+        g["customer_request_count"] = 0
+        g["return_batch_counts"] = {}
     for row in rows:
         if row.get("order_status") == "取消":
             continue
@@ -3557,6 +3623,12 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
             g["delayed_count"] += int(bool(row.get("delayed")))
             g["notified_count"] += int(bool(row.get("notified")))
             g["home_delivery_count"] += int(bool(row.get("home_delivery")))
+            request_record = processed_requests.get(int(row["order_id"]))
+            row["processed_return_request"] = request_record
+            if request_record:
+                g["customer_request_count"] += 1
+                label = request_record["label"]
+                g["return_batch_counts"][label] = g["return_batch_counts"].get(label, 0) + 1
     total_fee = sum((g["total_fee"] for g in groups), Decimal("0"))
     return {
         "mode": mode,
@@ -4064,6 +4136,7 @@ def return_request_rows(status="pending", customer=""):
     finally:
         conn.close()
     for row in rows:
+        row["shipping_batch_short"] = return_batch_short_label(row.get("selected_shipping_batch"))
         row["total_weight_num"] = float(row.get("total_weight") or 0)
         row["estimated_fee_num"] = float(row.get("estimated_fee") or 0)
         row["status_label"] = RETURN_REQUEST_STATUS_LABELS.get(
@@ -4131,6 +4204,7 @@ def fetch_return_request_detail(request_id: int):
             items = cursor.fetchall()
     finally:
         conn.close()
+    request_row["shipping_batch_short"] = return_batch_short_label(request_row.get("selected_shipping_batch"))
     request_row["total_weight_num"] = float(request_row.get("total_weight") or 0)
     request_row["estimated_fee_num"] = float(request_row.get("estimated_fee") or 0)
     request_row["status_label"] = RETURN_REQUEST_STATUS_LABELS.get(

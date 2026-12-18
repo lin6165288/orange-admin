@@ -91,7 +91,9 @@
               {% if group.delayed_count %}<span class="ship-tag delay" title="本頁 {{ group.delayed_count }} / {{ group.count }} 筆訂單（含未記重訂單）已標記延後">延後{% if group.count > 1 %} {{ group.delayed_count }}/{{ group.count }}{% endif %}</span>{% endif %}
               {% if group.notified_count %}<span class="ship-tag notified" title="本頁 {{ group.notified_count }} / {{ group.count }} 筆訂單（含未記重訂單）已標記通知">已通知{% if group.count > 1 %} {{ group.notified_count }}/{{ group.count }}{% endif %}</span>{% endif %}
               {% if group.home_delivery_count %}<span class="ship-tag" title="本頁 {{ group.home_delivery_count }} / {{ group.count }} 筆訂單（含未記重訂單）已標記宅配">宅配{% if group.count > 1 %} {{ group.home_delivery_count }}/{{ group.count }}{% endif %}</span>{% endif %}
-              {% if not group.delayed_count and not group.notified_count and not group.home_delivery_count %}—{% endif %}
+              {% if group.customer_request_count %}<span class="ship-tag early" title="本頁 {{ group.customer_request_count }} / {{ group.count }} 筆訂單的前台運回申請已處理">客人手動登記{% if group.count > 1 %} {{ group.customer_request_count }}/{{ group.count }}{% endif %}</span>{% endif %}
+              {% for batch_label, batch_count in group.return_batch_counts.items() %}<span class="ship-tag ready" title="{{ batch_count }} 筆訂單">{{ batch_label }}{% if group.count > 1 %} {{ batch_count }}/{{ group.count }}{% endif %}</span>{% endfor %}
+              {% if not group.delayed_count and not group.notified_count and not group.home_delivery_count and not group.customer_request_count %}—{% endif %}
             </td>
             <td class="ship-fee-total">NT$ {{ '%.0f'|format(group.total_fee) }}</td>
           </tr>
@@ -160,7 +162,8 @@
       <td>{% if order.delayed %}<span class="ship-tag delay">延後</span>{% endif %}
           {% if order.notified %}<span class="ship-tag notified">已通知</span>{% endif %}
           {% if order.home_delivery %}<span class="ship-tag">宅配</span>{% endif %}
-          {% if not order.delayed and not order.notified and not order.home_delivery %}—{% endif %}</td>
+          {% if order.processed_return_request %}<span class="ship-tag early" title="前台運回申請 #{{ order.processed_return_request.request_id }}">客人手動登記</span><span class="ship-tag ready">{{ order.processed_return_request.label }}</span>{% endif %}
+          {% if not order.delayed and not order.notified and not order.home_delivery and not order.processed_return_request %}—{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody></table></div>

@@ -29,7 +29,7 @@
                         hx-get="/orders/new/fee" hx-trigger="change" hx-include="#create-order-form" hx-target="#fee-preview" hx-swap="innerHTML">
                     {% for item in platforms %}<option value="{{ item }}" {% if item == platform %}selected{% endif %}>{{ item }}</option>{% endfor %}
                 </select>
-                <div id="payment-only-hint" class="fee-rule-note {% if platform != '代付' %}is-hidden{% endif %}">純代付不需要物流；若無單號且重量為 0，系統不會列入待運回包裹。</div>
+                <div id="payment-only-hint" class="fee-rule-note {% if platform != '代付' %}is-hidden{% endif %}">純代付不需要物流。</div>
             </div>
             <div class="edit-field create-field">
                 <label for="new-tracking">包裹單號</label>
