@@ -3546,9 +3546,13 @@ def shipping_billable_weight(weight, kind):
     return max(Decimal("1.0"), rounded) if kind == "forwarding" else max(Decimal("0.5"), rounded)
 
 
-def shipping_fee_breakdown(rows, rates=None):
-    """出貨統整保留原分池規則；宅配最低 2 kg 僅用於指定運回申請。"""
+TW_RETURN_FEES = {"宅配": 100, "賣貨便": 38}
+
+
+def shipping_fee_breakdown(rows, rates=None, requests_by_order=None):
+    """每次運回各自分類合重及進位。台灣端運費獨立列出，不計入 Excel 商品金額。"""
     rates = normalize_shipping_rates(rates or {})
+    requests_by_order = requests_by_order or {}
     grouped = {}
     for row in rows:
         if row.get("is_returned") or row.get("order_status") == "取消":
@@ -3558,25 +3562,58 @@ def shipping_fee_breakdown(rows, rates=None):
             "name": name, "count": 0, "weight": Decimal("0"),
             "forwarding_count": 0, "forwarding_weight": Decimal("0"),
             "purchase_count": 0, "purchase_weight": Decimal("0"),
+            "purchase_billed_weight": Decimal("0"), "forwarding_billed_weight": Decimal("0"),
+            "purchase_fee": Decimal("0"), "forwarding_fee": Decimal("0"),
+            "total_fee": Decimal("0"), "domestic_fee": 0, "shipments": {},
+            "unknown_method": False, "partial": False,
+        })
+        info = requests_by_order.get(int(row.get("order_id") or 0)) or {}
+        rid = info.get("request_id")
+        method = str(info.get("delivery_method") or "").strip()
+        if not method:
+            method = "宅配" if row.get("home_delivery") or SHIPPING_HOME_TAG in (row.get("remarks") or "") else "未指定"
+        part = g["shipments"].setdefault((rid, method), {
+            "request_id": rid, "method": method, "count": 0,
+            "expected": int(info.get("total_count") or 0),
+            "pending": info.get("status") == "pending",
+            "purchase": Decimal("0"), "forwarding": Decimal("0"),
         })
         kind = "forwarding" if row.get("platform") == "集運" else "purchase"
         weight = max(Decimal("0"), Decimal(str(row.get("weight_kg") or 0)))
+        part[kind] += weight
+        part["count"] += 1
         g["count"] += 1
         g["weight"] += weight
         g[f"{kind}_count"] += 1
         g[f"{kind}_weight"] += weight
-
-    groups = []
     for g in grouped.values():
-        g["forwarding_billed_weight"] = shipping_billable_weight(g["forwarding_weight"], "forwarding")
-        g["purchase_billed_weight"] = shipping_billable_weight(g["purchase_weight"], "purchase")
-        g["forwarding_fee"] = g["forwarding_billed_weight"] * rates["forwarding_shipping_rate"]
-        g["purchase_fee"] = g["purchase_billed_weight"] * rates["purchase_shipping_rate"]
-        g["total_fee"] = (g["forwarding_fee"] + g["purchase_fee"]).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP
-        )
-        groups.append(g)
-    return groups
+        g["shipments"] = list(g["shipments"].values())
+        for part in g["shipments"]:
+            f = shipping_billable_weight(part["forwarding"], "forwarding")
+            p = shipping_billable_weight(part["purchase"], "purchase")
+            if part["method"] == "宅配" and 0 < f + p < 2:
+                if f and p:
+                    f = p = Decimal("1")
+                elif f:
+                    f = Decimal("2")
+                else:
+                    p = Decimal("2")
+            part["purchase_bill"], part["forwarding_bill"] = p, f
+            pf = p * rates["purchase_shipping_rate"]
+            ff = f * rates["forwarding_shipping_rate"]
+            part["international"] = (pf + ff).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            part["domestic"] = TW_RETURN_FEES.get(part["method"])
+            part["partial"] = bool(part["expected"] and part["expected"] != part["count"])
+            g["partial"] |= part["partial"]
+            g["unknown_method"] |= part["domestic"] is None
+            g["purchase_billed_weight"] += p
+            g["forwarding_billed_weight"] += f
+            g["purchase_fee"] += pf
+            g["forwarding_fee"] += ff
+            g["total_fee"] += part["international"]
+            g["domestic_fee"] += part["domestic"] or 0
+        g["estimated_total"] = g["total_fee"] + g["domestic_fee"]
+    return list(grouped.values())
 
 
 def return_batch_short_label(value):
@@ -3593,10 +3630,8 @@ def return_batch_short_label(value):
     return "未選日期"
 
 
-def shipping_processed_requests_for_rows(rows):
-    """讀取本頁訂單最近一次已確認的前台申請，包含歷史申請。
-    不改寫 orders.remarks，不將待處理、已取消或別人的紀錄當成已確認。
-    """
+def shipping_requests_for_pricing(rows):
+    """已確認申請優先，未確認的申請只用於估價，不改變原本出貨標記。"""
     names = {
         int(row["order_id"]): str(row.get("customer_name") or "").strip().casefold()
         for row in rows
@@ -3611,12 +3646,12 @@ def shipping_processed_requests_for_rows(rows):
             cursor.execute(
                 f"""
                 SELECT i.order_id, r.customer_name, r.request_id,
-                       r.selected_shipping_batch, r.delivery_method
+                       r.selected_shipping_batch, r.delivery_method, r.total_count, r.status
                 FROM customer_return_request_items i
                 JOIN customer_return_requests r ON r.request_id = i.request_id
                 WHERE i.order_id IN ({placeholders})
-                  AND r.status = 'processed'
-                ORDER BY r.updated_at DESC, r.request_id DESC
+                  AND r.status IN ('pending', 'processed')
+                ORDER BY (r.status = 'processed') DESC, r.updated_at DESC, r.request_id DESC
                 """,
                 ids,
             )
@@ -3637,7 +3672,8 @@ def shipping_processed_requests_for_rows(rows):
         method = str(record.get("delivery_method") or "").strip() or "未指定方式"
         result[order_id] = {
             "request_id": record["request_id"],
-            "label": f"{method} {batch}",
+            "delivery_method": method, "total_count": record.get("total_count"),
+            "status": record.get("status"), "label": f"{method} {batch}",
         }
     return result
 
@@ -3651,10 +3687,11 @@ def shipping_context(mode="ready", customer="", hide_delayed="", hide_notified="
     # 已運回訂單不進可選取清單、不計重量或運費（SQL 亦已排除）。
     rows = [row for row in rows if not row.get("is_returned")]
     total_weight = sum((max(Decimal("0"), Decimal(str(row.get("weight_kg") or 0))) for row in rows), Decimal("0"))
-    groups = shipping_fee_breakdown(rows, configured_shipping_rates() if rows else None)
+    request_info = shipping_requests_for_pricing(rows)
+    groups = shipping_fee_breakdown(rows, configured_shipping_rates() if rows else None, request_info)
     # 備註標記與統整表共用同一批訂單；前台申請另外一次批次查詢。
     groups_by_name = {g["name"]: g for g in groups}
-    processed_requests = shipping_processed_requests_for_rows(rows)
+    processed_requests = {k: v for k, v in request_info.items() if v["status"] == "processed"}
     for g in groups:
         # 統整表的未運回件數只計入已記錄正重量的訂單。
         # 原 count 仍保留全部訂單，供備註標記及原有流程使用。
@@ -4024,8 +4061,10 @@ def shipping_export(
         chosen = set(selected_customers)
         export_rows = [row for row in rows if row["customer_name"] in chosen]
 
-    # 統整表的價格仍依同一位客戶「純集運 / 代購」分池合重後計算。
-    groups = shipping_fee_breakdown(export_rows, configured_shipping_rates() if export_rows else None)
+    # 明細表不含運費。賣貨便商品表沿用國際運費欄，避免重複計收台灣運費。
+    if export_kind == "customer_summary":
+        groups = shipping_fee_breakdown(export_rows, configured_shipping_rates() if export_rows else None,
+                                        shipping_requests_for_pricing(export_rows))
     date_code = ship_date.strftime("%Y%m%d")
 
     try:
