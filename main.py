@@ -4,6 +4,7 @@ import secrets
 import threading
 import logging
 import re
+from contextlib import closing
 
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_EVEN, ROUND_HALF_UP
 from datetime import datetime, timedelta
@@ -28,7 +29,8 @@ from fastapi.security import (
 
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+import line_arrival
 from shipping_excel import make_sellnow_xlsm, make_shipping_detail_xlsx
 from profit_excel import make_profit_xlsx
 from member_balance_excel import make_member_balance_xlsx
@@ -3894,6 +3896,80 @@ def shipping_apply(request: Request, selected_order_ids: list[int] = Form([]),
     context = shipping_context(mode, customer, hide_delayed, hide_notified,
                                message=message, error=error)
     return templates.TemplateResponse(request=request, name="shipping_body.html", context=context)
+
+
+def line_notice_visible_ids(mode, customer, hide_delayed, hide_notified, names):
+    rows, _ = shipping_rows(mode, customer, hide_delayed == "1", hide_notified == "1")
+    selected = {name: [] for name in names}
+    for row in rows:
+        if row["customer_name"] in selected:
+            selected[row["customer_name"]].append(int(row["order_id"]))
+    return selected
+
+
+@app.post("/shipping/line-notices/preview")
+def preview_line_notices(
+    request: Request,
+    selected_customers: list[str] = Form([]),
+    mode: str = Form("ready"),
+    customer: str = Form(""),
+    hide_delayed: str = Form(""),
+    hide_notified: str = Form(""),
+    admin: str = Depends(verify_admin),
+):
+    _check_same_origin(request)
+    names = list(dict.fromkeys(selected_customers))
+    if not 1 <= len(names) <= 100:
+        raise HTTPException(status_code=422, detail="每批請勾選 1～100 位客戶。")
+    try:
+        _, _, test_user = line_arrival.line_settings()
+        ensure_return_request_tables()
+        line_arrival.ensure_notice_table(get_db)
+        visible = line_notice_visible_ids(mode, customer, hide_delayed, hide_notified, names)
+        with closing(get_db()) as conn, conn.cursor() as cursor:
+            entries = [line_arrival.preview_entry(cursor, name, visible[name], test_user) for name in names]
+        return JSONResponse({"entries": entries, "test_mode": bool(test_user)},
+                            headers={"Cache-Control": "no-store"})
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception:
+        logging.exception("LINE notice preview failed")
+        raise HTTPException(status_code=503, detail="無法讀取通知名單，請稍後再試。") from None
+
+
+@app.post("/shipping/line-notices/send")
+def send_line_notice(
+    request: Request,
+    name: str = Form(...),
+    revision: str = Form(...),
+    mode: str = Form("ready"),
+    customer: str = Form(""),
+    hide_delayed: str = Form(""),
+    hide_notified: str = Form(""),
+    admin: str = Depends(verify_admin),
+):
+    _check_same_origin(request)
+    if not re.fullmatch(r"[0-9a-f]{64}", revision):
+        raise HTTPException(status_code=422, detail="請先重新預覽通知。")
+    try:
+        token, liff_id, test_user = line_arrival.line_settings()
+        visible = line_notice_visible_ids(mode, customer, hide_delayed, hide_notified, [name])
+        notice = line_arrival.reserve_notice(get_db, name, visible[name], revision, admin, liff_id, test_user)
+        if notice["sent_at"]:
+            return {"status": "already_sent"}
+        if notice["age_seconds"] >= 23 * 3600:
+            raise ValueError("之前的發送結果未確認，請到 LINE 聊天室核對")
+        ensure_audit_storage()
+        line_arrival.push_notice(token, notice)
+        line_arrival.record_notice_sent(
+            get_db, notice["notice_id"], admin, _shipping_update_text, fetch_locked_order, write_audit_log
+        )
+        return {"status": "accepted"}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception:
+        logging.exception("LINE notice operation failed")
+        raise HTTPException(status_code=503, detail="尚未確認發送結果，請重新預覽後再試。") from None
 
 
 @app.post("/shipping/apply-customers")

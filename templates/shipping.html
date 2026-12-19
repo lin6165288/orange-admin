@@ -11,4 +11,25 @@
   </div>
 </div>
 <div id="shipping-body">{% include "shipping_body.html" %}</div>
+<dialog id="shipping-line-dialog" aria-labelledby="shipping-line-title">
+  <div class="shipping-line-header">
+    <h2 id="shipping-line-title">LINE 到貨通知</h2>
+    <button id="shipping-line-close" type="button" class="ship-export-btn">關閉</button>
+  </div>
+  <p id="shipping-line-status" role="status"></p>
+  <ul id="shipping-line-entries"></ul>
+  <button id="shipping-line-send" type="button" class="ship-primary" disabled>確認發送</button>
+</dialog>
+<style>
+  #shipping-line-dialog { width:min(640px,calc(100% - 32px)); max-height:calc(100% - 32px); padding:24px; border:1px solid #f0e4d4; border-radius:18px; color:inherit; }
+  #shipping-line-dialog::backdrop { background:#291e1859; }
+  .shipping-line-header { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  .shipping-line-header h2 { margin:0; font-size:20px; }
+  #shipping-line-entries { margin:12px 0 18px; padding:0; max-height:48vh; overflow:auto; list-style:none; }
+  #shipping-line-entries li { display:grid; grid-template-columns:minmax(100px, 1fr) minmax(0, 3fr); gap:12px; padding:10px 0; border-bottom:1px solid #eee7e0; overflow-wrap:anywhere; }
+  #shipping-line-entries span { color:#63594e; }
+  #shipping-line-status { min-height:1.5em; margin:14px 0 0; }
+  #shipping-line-dialog button:disabled { opacity:.55; cursor:default; }
+</style>
+<script src="/static/shipping_line_notice.js" defer></script>
 {% endblock %}
