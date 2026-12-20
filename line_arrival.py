@@ -59,17 +59,17 @@ def arrival_card(notice_id, liff_id, count, weight, all_arrived):
         return {"type": "text", "text": value, **style}
 
     buttons = []
-    for label, choice, style in (
-        ("宅配運回", "home_delivery", "primary"),
-        ("賣貨便運回", "shop_delivery", "secondary"),
-        ("延後運回", "delay", "link"),
+    for label, params, style in (
+        ("申請運回", {"page": "return-request", "notice": notice_id, "choice": "apply"}, "primary"),
+        ("延後運回", {"page": "return-request", "notice": notice_id, "choice": "delay"}, "secondary"),
+        ("查看訂單", {"page": "orders"}, "link"),
     ):
-        params = urlencode({"page": "return-request", "notice": notice_id, "choice": choice})
+        query = urlencode(params)
         button = {
             "type": "button",
             "style": style,
             "height": "sm",
-            "action": {"type": "uri", "label": label, "uri": f"https://liff.line.me/{liff_id}?{params}"},
+            "action": {"type": "uri", "label": label, "uri": f"https://liff.line.me/{liff_id}?{query}"},
         }
         if style == "primary":
             button["color"] = "#B5521C"
@@ -88,20 +88,11 @@ def arrival_card(notice_id, liff_id, count, weight, all_arrived):
                 ],
             },
             "body": {
-                "type": "box", "layout": "vertical", "spacing": "md",
+                "type": "box", "layout": "horizontal", "spacing": "md",
                 "contents": [
-                    text(
-                        "包裹已抵達集運倉，可以申請運回囉！" if all_arrived
-                        else "部分包裹已到倉，您可先運回這批包裹或等其他包裹到齊。",
-                        size="sm", color="#45392F", wrap=True,
-                    ),
-                    {"type": "box", "layout": "horizontal", "paddingAll": "10px",
-                     "cornerRadius": "md", "backgroundColor": "#FFF8EF", "contents": [
-                        text("可運回包裹", size="sm", color="#635449"),
-                        text(f"{count} 件／{weight:.2f} kg", size="sm", align="end",
-                             weight="bold", color="#7C3D16"),
-                     ]},
-                    text("請選擇寄送方式，或先延後運回。", size="sm", color="#65594D", wrap=True),
+                    text("可運回包裹", size="sm", color="#635449"),
+                    text(f"{count} 件／{weight:.2f} kg", size="sm", align="end",
+                         weight="bold", color="#7C3D16"),
                 ],
             },
             "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": buttons},
