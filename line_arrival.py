@@ -13,6 +13,8 @@ from uuid import uuid4
 
 
 DEFAULT_LIFF_ID = "2010286756-vFt0pTVk"
+# The LIFF notice preview and delay APIs support up to 500 order IDs in one notice.
+MAX_NOTICE_ORDERS = 500
 PUSH_URL = "https://api.line.me/v2/bot/message/push"
 
 
@@ -126,10 +128,11 @@ def candidate_for(cursor, name, visible_ids, test_user=""):
     if len(cursor.fetchall()) != 1:
         return None, "LINE 綁定重複，請先確認會員"
 
-    placeholders = ",".join(["%s"] * len(visible_ids))
-    cursor.execute(f"""
+    # The filtered list controls which customers can be selected, not which
+    # packages are counted. Include all eligible orders for the selected customer.
+    cursor.execute("""
         SELECT o.order_id, o.weight_kg FROM orders o
-        WHERE o.order_id IN ({placeholders})
+        WHERE o.customer_name = %s
           AND BINARY o.customer_name = BINARY %s
           AND COALESCE(o.is_arrived, 0) = 1
           AND COALESCE(o.is_returned, 0) = 0
@@ -140,8 +143,11 @@ def candidate_for(cursor, name, visible_ids, test_user=""):
               WHERE i.order_id = o.order_id AND r.status IN ('pending', 'processed')
           )
         ORDER BY o.order_id
-    """, (*visible_ids, name))
+        LIMIT %s
+    """, (name, name, MAX_NOTICE_ORDERS + 1))
     orders = cursor.fetchall()
+    if len(orders) > MAX_NOTICE_ORDERS:
+        return None, f"可運回訂單超過單則通知支援的 {MAX_NOTICE_ORDERS} 筆"
     weights = [max(Decimal("0"), Decimal(str(row["weight_kg"] or 0))) for row in orders]
     count = sum(weight > 0 for weight in weights)
     if not count:
@@ -155,13 +161,13 @@ def candidate_for(cursor, name, visible_ids, test_user=""):
     all_arrived = cursor.fetchone() is None
     ids = [int(row["order_id"]) for row in orders]
     weight = sum(weights)
-    # One notification per member and exact package set. Retried requests keep the same LINE payload.
-    key = hashlib.sha256(json.dumps([member["member_id"], line_id, ids]).encode()).hexdigest()
-    # A status/weight change between the preview and the send requires a new preview.
-    revision = hashlib.sha256(json.dumps([key, count, str(weight), all_arrived]).encode()).hexdigest()
+    snapshot = [member["member_id"], line_id, name, ids, count, str(weight), all_arrived]
+    # The first half of the existing 64-character revision identifies the previewed
+    # data; the second half distinguishes each explicit send confirmation.
+    preview_fingerprint = hashlib.sha256(json.dumps(snapshot).encode()).hexdigest()[:32]
     return {
         "member_id": member["member_id"], "line_user_id": line_id,
-        "name": name, "order_ids": ids, "key": key, "revision": revision,
+        "name": name, "order_ids": ids, "preview_fingerprint": preview_fingerprint,
         "count": count, "weight": weight, "all_arrived": all_arrived,
     }, None
 
@@ -180,16 +186,11 @@ def preview_entry(cursor, name, ids, test_user):
     candidate, error = candidate_for(cursor, name, ids, test_user)
     if error:
         return {"name": name, "status": error}
-    notice = existing_notice(cursor, candidate["key"])
-    status = None
-    if notice and notice["sent_at"]:
-        status = "同一批包裹已發送"
-    elif notice and notice["age_seconds"] >= 23 * 3600:
-        status = "之前的發送結果未確認，請到 LINE 聊天室核對"
     return {
-        "name": name, "status": status,
+        "name": name, "status": None,
         "title": title_for(candidate["all_arrived"]), "count": candidate["count"],
-        "weight": f"{candidate['weight']:.2f}", "revision": candidate["revision"],
+        "weight": f"{candidate['weight']:.2f}",
+        "revision": candidate["preview_fingerprint"] + uuid4().hex,
     }
 
 
@@ -198,8 +199,11 @@ def reserve_notice(get_db, name, ids, revision, admin, liff_id, test_user):
         candidate, error = candidate_for(cursor, name, ids, test_user)
         if error:
             raise ValueError(error)
-        if candidate["revision"] != revision:
+        if candidate["preview_fingerprint"] != revision[:32]:
             raise ValueError("包裹狀態或重量已更新，請重新預覽")
+        # Repeating the same confirmation reuses its LINE retry key. Starting a
+        # fresh preview allows an intentional resend even when the packages match.
+        snapshot_key = hashlib.sha256(("line-notice-send:" + revision).encode()).hexdigest()
         notice_id = str(uuid4())
         card = arrival_card(
             notice_id, liff_id, candidate["count"], candidate["weight"], candidate["all_arrived"]
@@ -210,11 +214,11 @@ def reserve_notice(get_db, name, ids, revision, admin, liff_id, test_user):
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             ON DUPLICATE KEY UPDATE snapshot_key = snapshot_key
         """, (
-            notice_id, candidate["key"], candidate["member_id"], candidate["name"],
+            notice_id, snapshot_key, candidate["member_id"], candidate["name"],
             candidate["line_user_id"], json.dumps(candidate["order_ids"]),
             json.dumps(card, ensure_ascii=False), admin,
         ))
-        notice = existing_notice(cursor, candidate["key"], lock=True)
+        notice = existing_notice(cursor, snapshot_key, lock=True)
         if not notice["sent_at"] and notice["notice_id"] != notice_id:
             pending_card = arrival_card(notice["notice_id"], liff_id, candidate["count"],
                                         candidate["weight"], candidate["all_arrived"])
