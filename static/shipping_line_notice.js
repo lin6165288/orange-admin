@@ -84,30 +84,31 @@
     setWorking(true);
     const targets = sendable;
     sendable = [];
-    let accepted = 0;
-    let alreadySent = 0;
+    let sent = 0;
     let failed = 0;
+    const totals = () => `已發送 ${sent} 位，未完成 ${failed} 位。`;
     for (const [index, {entry, summary}] of targets.entries()) {
-      status.textContent = `發送中 ${index + 1}／${targets.length}`;
+      status.textContent = `發送中 ${index + 1}／${targets.length}・${totals()}`;
       const payload = new URLSearchParams(filters);
       payload.set("name", entry.name);
       payload.set("revision", entry.revision);
       try {
         const result = await post("/shipping/line-notices/send", payload);
-        if (result.status === "already_sent") {
-          ++alreadySent;
+        if (result?.status === "accepted") {
+          summary.textContent = "LINE 已受理";
+        } else if (result?.status === "already_sent") {
           summary.textContent = "這批包裹已發送";
         } else {
-          ++accepted;
-          summary.textContent = "LINE 已受理";
+          throw new Error("發送結果未確認");
         }
+        ++sent;
         shouldRefresh = true;
       } catch (error) {
         ++failed;
         summary.textContent = error.message || "發送結果未確認";
       }
     }
-    status.textContent = `LINE 已受理 ${accepted} 位，已發送 ${alreadySent} 位，未完成 ${failed} 位。`;
+    status.textContent = totals();
     setWorking(false);
   });
 
