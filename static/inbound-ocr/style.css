@@ -29,21 +29,65 @@
     opacity: 0;
     cursor: pointer;
 }
-.inbound-image-preview {
+.inbound-image-list {
+    list-style: none;
+    padding: 0;
+    margin: 12px 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+    gap: 10px;
+}
+.inbound-image-item {
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid #e9e2d8;
+    border-radius: 10px;
+}
+.inbound-image-item img {
     display: block;
     width: 100%;
-    max-height: 340px;
-    margin-top: 12px;
+    height: 94px;
     object-fit: contain;
-    object-position: left center;
+    background: #fbfaf8;
+}
+.inbound-image-item-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 7px;
+    font-size: 13px;
 }
 [data-inbound-image] [hidden] { display: none !important; }
-.inbound-image-table input {
+[data-ocr-status] { flex: 1; }
+.inbound-image-table th:last-child, .inbound-image-table td:last-child { width: 42px; }
+.inbound-image-table td:nth-child(2) { overflow-wrap: anywhere; }
+.inbound-image-edit-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid #eadcc7;
+    border-radius: 8px;
+    background: #fff9ef;
+    color: #8b571a;
+    cursor: pointer;
+}
+.inbound-image-edit-icon svg { width: 15px; height: 15px; }
+.inbound-image-edit {
+    width: min(calc(100% - 32px), 480px);
+    border: 1px solid #e9e2d8;
+    border-radius: 14px;
+    padding: 20px;
+    color: #332c24;
+}
+.inbound-image-edit::backdrop { background: #2d201975; }
+.inbound-image-edit label { display: grid; gap: 6px; margin: 12px 0; }
+.inbound-image-edit input {
     width: 100%;
-    min-width: 6em;
-    padding: 8px;
+    padding: 9px;
     border: 1px solid #ddd;
     border-radius: 8px;
     font: inherit;
 }
-[data-ocr-status] { flex: 1; }

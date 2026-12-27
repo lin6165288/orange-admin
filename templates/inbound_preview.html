@@ -1,3 +1,24 @@
+{% if request is defined and request.headers.get('x-inbound-image-preview') == '1' %}
+<div data-image-match-result
+     data-can-apply="{{ 'yes' if items and not fatal and not conflicts and not issues else 'no' }}"
+     data-duplicates="{{ duplicate_count }}"
+     data-has-conflicts="{{ 'yes' if conflicts else 'no' }}">
+    {% for row in items %}
+    <div data-match-tracking="{{ row.tracking_number }}"
+         data-weight="{{ row.weight_kg }}"
+         data-match-found="{{ 'yes' if row.matched_count else 'no' }}">
+        {%- if row.matched_count -%}
+            {{ row.customer_names|join('、') }}（{{ row.matched_count }} 筆，主筆 #{{ row.first_id }}）
+        {%- else -%}
+            找不到 → 待重試
+        {%- endif -%}
+    </div>
+    {% endfor %}
+    {% for issue in issues + conflicts %}
+    <span data-match-issue>{{ issue }}</span>
+    {% endfor %}
+</div>
+{% else %}
 {% if fatal %}
 <div class="inbound-notice inbound-error" role="alert">{{ issues|join('；') }}</div>
 {% else %}
@@ -16,4 +37,5 @@
             <div class="inbound-actions"><span class="inbound-muted">請核對重量及主筆；送出後才會更新資料庫。</span><button type="submit" class="inbound-button" hx-confirm="確認依預覽結果更新到貨與重量？">✅ 確認寫入</button></div>
         </form>{% endif %}
     {% else %}<div class="inbound-notice inbound-info">未解析出有效的單號與重量，請檢查訊息格式。</div>{% endif %}
+{% endif %}
 {% endif %}

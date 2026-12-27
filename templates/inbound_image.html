@@ -1,13 +1,13 @@
 <div class="inbound-card" data-inbound-image>
     <h2>貼上入庫圖片</h2>
     <div data-ocr-paste class="inbound-image-paste" role="group" tabindex="0" aria-label="貼上或拖放入庫截圖">
-        <span>點這裡後按 Ctrl + V（Mac 按 ⌘ + V），也可拖放圖片。</span>
+        <span>點這裡後可連續貼上，也可一次選取或拖入多張圖片。</span>
         <label class="inbound-button-secondary inbound-image-picker">
             選擇圖片
-            <input type="file" data-ocr-file accept="image/png,image/jpeg,image/webp" aria-label="選擇入庫圖片">
+            <input type="file" data-ocr-file accept="image/png,image/jpeg,image/webp" multiple aria-label="選擇多張入庫圖片">
         </label>
     </div>
-    <img class="inbound-image-preview" data-ocr-image hidden alt="入庫截圖預覽">
+    <ul class="inbound-image-list" data-ocr-images aria-label="入庫圖片" hidden></ul>
     <div class="inbound-actions">
         <span class="inbound-muted" role="status" aria-live="polite" data-ocr-status></span>
         <button type="button" class="inbound-button" data-ocr-recognize disabled>辨識圖片</button>
@@ -15,20 +15,33 @@
     <div data-ocr-editor hidden>
         <div class="inbound-table-wrap">
             <table class="inbound-table inbound-image-table">
-                <thead><tr><th scope="col">圖片順序</th><th scope="col">物流單號</th><th scope="col">原始重量（kg）</th><th scope="col">操作</th></tr></thead>
+                <thead><tr><th scope="col">來源</th><th scope="col">物流單號</th><th scope="col">原始重量</th><th scope="col">進位後重量</th><th scope="col">匹配訂單</th><th scope="col" aria-label="編輯"></th></tr></thead>
                 <tbody data-ocr-rows></tbody>
             </table>
         </div>
-        <form data-ocr-form hx-post="/inbound/preview" hx-target="#inbound-image-match-preview"
-              hx-swap="innerHTML" hx-indicator="#inbound-image-match-loading"
-              hx-disabled-elt="find button[type=submit]">
+        <p class="inbound-muted" role="status" data-ocr-match-status></p>
+        <form data-ocr-form hx-post="/inbound/apply" hx-target="#inbound-body" hx-swap="innerHTML"
+              hx-disabled-elt="find button[type=submit]"
+              hx-confirm="確認依比對結果更新到貨與重量？">
             <textarea name="raw_message" data-ocr-message hidden></textarea>
             <div class="inbound-actions">
                 <button class="inbound-button-secondary" type="button" data-ocr-add>手動新增一筆</button>
-                <span id="inbound-image-match-loading" class="htmx-indicator">比對中…</span>
-                <button class="inbound-button" type="submit">比對訂單</button>
+                <button class="inbound-button-secondary" type="button" data-ocr-retry hidden>重新比對</button>
+                <button class="inbound-button" type="submit" data-ocr-write disabled>確認寫入</button>
             </div>
         </form>
-        <div id="inbound-image-match-preview" data-ocr-match></div>
     </div>
+    <dialog class="inbound-image-edit" data-ocr-dialog aria-labelledby="inbound-image-edit-title">
+        <form data-ocr-edit-form>
+            <h2 id="inbound-image-edit-title">編輯入庫明細</h2>
+            <label>物流單號<input type="text" data-ocr-edit-tracking maxlength="50" autocomplete="off" required></label>
+            <label>原始重量（kg）<input type="text" data-ocr-edit-weight inputmode="decimal" maxlength="16" autocomplete="off" required></label>
+            <p class="inbound-muted" data-ocr-edit-status role="status" hidden></p>
+            <div class="inbound-actions">
+                <button class="inbound-button-danger" type="button" data-ocr-edit-remove>移除此筆</button>
+                <button class="inbound-button-secondary" type="button" data-ocr-edit-close>取消</button>
+                <button class="inbound-button" type="submit">儲存並比對</button>
+            </div>
+        </form>
+    </dialog>
 </div>
