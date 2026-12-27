@@ -1,0 +1,49 @@
+.inbound-image-paste {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    border: 1px dashed #d5c5b2;
+    border-radius: 10px;
+    background: #fffcf8;
+    color: #5d5144;
+}
+.inbound-image-paste:focus-visible, .inbound-image-paste.is-dragging {
+    outline: 2px solid #f29a38;
+    outline-offset: 2px;
+}
+.inbound-image-picker {
+    display: inline-block;
+    position: relative;
+    cursor: pointer;
+}
+.inbound-image-picker:focus-within {
+    outline: 2px solid #f29a38;
+    outline-offset: 2px;
+}
+.inbound-image-picker input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.inbound-image-preview {
+    display: block;
+    width: 100%;
+    max-height: 340px;
+    margin-top: 12px;
+    object-fit: contain;
+    object-position: left center;
+}
+[data-inbound-image] [hidden] { display: none !important; }
+.inbound-image-table input {
+    width: 100%;
+    min-width: 6em;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font: inherit;
+}
+[data-ocr-status] { flex: 1; }

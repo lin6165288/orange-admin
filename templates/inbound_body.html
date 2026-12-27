@@ -21,6 +21,7 @@
     </form>
     <div id="inbound-preview"></div>
 </div>
+{% include "inbound_image.html" %}
 <div class="inbound-card">
     <div class="inbound-split"><div><h2>📨 待重試佇列（{{ queue_total }}）</h2></div>
     {% if queue_total %}<button class="inbound-button-secondary" type="button" hx-post="/inbound/retry" hx-target="#inbound-body" hx-swap="innerHTML" hx-confirm="確認重試最多 100 個待處理單號？">🔁 重試佇列</button>{% endif %}

@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}入庫管理｜橘貓代購{% endblock %}
 {% block content %}
-<div class="page-header"><h1>📦 入庫管理</h1><p>貼上 LINE 入庫通知，預覽後再更新到貨與重量。</p></div>
+<div class="page-header"><h1>📦 入庫管理</h1><p>貼上入庫文字或圖片，核對後再更新到貨與重量。</p></div>
+<link rel="stylesheet" href="/static/inbound-ocr/style.css">
 <div id="inbound-body">{% include "inbound_body.html" %}</div>
+<script defer src="/static/inbound-ocr/tesseract.min.js"></script>
+<script defer src="/static/inbound-ocr/engine.js"></script>
+<script defer src="/static/inbound-ocr/inbound-image.js"></script>
 {% endblock %}
